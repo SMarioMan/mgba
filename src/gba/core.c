@@ -872,7 +872,7 @@ static void _GBACoreReset(struct mCore* core) {
 		}
 	}
 
-	bool forceGbp = false;
+	bool forceGbp = true;
 	bool vbaBugCompat = true;
 	mCoreConfigGetBoolValue(&core->config, "gba.forceGbp", &forceGbp);
 	mCoreConfigGetBoolValue(&core->config, "vbaBugCompat", &vbaBugCompat);

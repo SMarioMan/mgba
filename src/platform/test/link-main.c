@@ -628,10 +628,11 @@ int main(int argc, char** argv) {
 	const char* aspectMode = NULL;
 	unsigned aspectWidth = 0;
     bool threadedVideo = false;
-	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false;
+	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
 	for (int i = 1; i < argc; ++i) {
 		if (!strcmp(argv[i], "--threaded-video")) { threadedVideo = true; continue; }
 		if (!strcmp(argv[i], "--hle")) { hle = true; continue; }
+		if (!strcmp(argv[i], "--no-gbp")) { noGbp = true; continue; }
 		if (!strcmp(argv[i], "--barrier-before-input")) { barrierBeforeInput = true; continue; }
 		if (!strcmp(argv[i], "--autofire")) { autofire = true; continue; }
 		if (!strcmp(argv[i], "--ring")) { ringMode = true; continue; }
@@ -780,6 +781,7 @@ int main(int argc, char** argv) {
 		mCoreConfigSetOverrideIntValue(&core->config, "threadedVideo", threadedVideo);
 		mCoreConfigSetOverrideIntValue(&core->config, "mute", false);
         mCoreConfigSetOverrideIntValue(&core->config, "volume", 0x100);
+		mCoreConfigSetOverrideIntValue(&core->config, "gba.forceGbp", !noGbp);
 		if (aspectMode) {
 			mCoreConfigSetOverrideValue(&core->config, "gba.aspectMode", aspectMode);
 		}
