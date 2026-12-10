@@ -5,6 +5,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "Window.h"
 
+#include <cmath>
+
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QInputDialog>
@@ -756,6 +758,15 @@ void Window::resizeEvent(QResizeEvent*) {
 	if (!isFullScreen()) {
 		m_config->setOption("height", newSize.height());
 		m_config->setOption("width", newSize.width());
+	}
+	if (m_controller && m_config->getOption("gba.aspectMode").compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0 && newSize.height() > 0) {
+		int targetWidth = qBound(int(GBA_VIDEO_HORIZONTAL_PIXELS),
+			int(std::lround(double(GBA_VIDEO_VERTICAL_PIXELS) * double(newSize.width()) / double(newSize.height()))),
+			int(GBA_VIDEO_MAX_HORIZONTAL_PIXELS)) & ~1;
+		if (targetWidth != m_config->getOption("gba.aspectWidth").toInt()) {
+			m_config->setOption("gba.aspectWidth", targetWidth);
+			reloadConfig();
+		}
 	}
 	recalculateFrameSize(newSize);
 }
@@ -1705,6 +1716,23 @@ void Window::setupMenu(QMenuBar* menubar) {
 		}
 	}, this);
 	m_config->updateOption("lockFrameSize");
+
+	m_actions.addMenu(tr("&Aspect ratio"), "aspectMode", "av");
+	ConfigOption* aspectMode = m_config->addOption("gba.aspectMode");
+	aspectMode->addValue(tr("Stock (3:2)"), QStringLiteral("stock"), &m_actions, "aspectMode");
+	aspectMode->addValue(tr("Widescreen (16:9)"), QStringLiteral("widescreen"), &m_actions, "aspectMode");
+	aspectMode->addValue(tr("Auto (Fill Window)"), QStringLiteral("auto"), &m_actions, "aspectMode");
+	aspectMode->connect([this](const QVariant& value) {
+		if (value.toString().compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0 && centralWidget() && centralWidget()->height() > 0) {
+			QSize newSize = centralWidget()->size();
+			int targetWidth = qBound(int(GBA_VIDEO_HORIZONTAL_PIXELS),
+				int(std::lround(double(GBA_VIDEO_VERTICAL_PIXELS) * double(newSize.width()) / double(newSize.height()))),
+				int(GBA_VIDEO_MAX_HORIZONTAL_PIXELS)) & ~1;
+			m_config->setOption("gba.aspectWidth", targetWidth);
+		}
+		reloadConfig();
+	}, this);
+	m_config->updateOption("gba.aspectMode");
 
 	ConfigOption* lockAspectRatio = m_config->addOption("lockAspectRatio");
 	lockAspectRatio->addBoolean(tr("Lock aspect ratio"), &m_actions, "av");

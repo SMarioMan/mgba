@@ -4,6 +4,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "gba/renderers/software-private.h"
+#include "gba/renderers/mksc-widescreen.h"
 
 #include <mgba/core/cache-set.h>
 #include <mgba/internal/arm/macros.h>
@@ -95,12 +96,27 @@ static void GBAVideoSoftwareRendererInit(struct GBAVideoRenderer* renderer) {
 
 	struct GBAVideoSoftwareRenderer* softwareRenderer = (struct GBAVideoSoftwareRenderer*) renderer;
 
+	int extraLeft = softwareRenderer->extraLeft;
+	int extraRight = softwareRenderer->extraRight;
+	int totalWidth = GBA_VIDEO_HORIZONTAL_PIXELS + extraLeft + extraRight;
+	if (softwareRenderer->outputBufferStride < totalWidth) {
+		extraLeft = 0;
+		extraRight = 0;
+		totalWidth = GBA_VIDEO_HORIZONTAL_PIXELS;
+	}
+
 	int y;
 	for (y = 0; y < GBA_VIDEO_VERTICAL_PIXELS; ++y) {
 		mColor* row = &softwareRenderer->outputBuffer[softwareRenderer->outputBufferStride * y];
 		int x;
-		for (x = 0; x < GBA_VIDEO_HORIZONTAL_PIXELS; ++x) {
+		for (x = 0; x < extraLeft; ++x) {
+			row[x] = 0;
+		}
+		for (x = extraLeft; x < extraLeft + GBA_VIDEO_HORIZONTAL_PIXELS; ++x) {
 			row[x] = M_COLOR_WHITE;
+		}
+		for (x = extraLeft + GBA_VIDEO_HORIZONTAL_PIXELS; x < totalWidth; ++x) {
+			row[x] = 0;
 		}
 	}
 }
@@ -141,6 +157,10 @@ static void GBAVideoSoftwareRendererReset(struct GBAVideoRenderer* renderer) {
 
 	softwareRenderer->objOffsetX = 0;
 	softwareRenderer->objOffsetY = 0;
+
+	softwareRenderer->wsActive = false;
+	softwareRenderer->wsBattle = false;
+	softwareRenderer->wsPrevActive = false;
 
 	memset(softwareRenderer->scanlineDirty, 0xFFFFFFFF, sizeof(softwareRenderer->scanlineDirty));
 	memset(softwareRenderer->cache, 0, sizeof(softwareRenderer->cache));
@@ -561,6 +581,30 @@ static void GBAVideoSoftwareRendererPrepareWindow(struct GBAVideoSoftwareRendere
 static void GBAVideoSoftwareRendererDrawScanline(struct GBAVideoRenderer* renderer, int y) {
 	struct GBAVideoSoftwareRenderer* softwareRenderer = (struct GBAVideoSoftwareRenderer*) renderer;
 
+	if (y == 0) {
+		GBAVideoSoftwareRendererDetectWidescreen(softwareRenderer);
+		int expectedWidth = GBA_VIDEO_HORIZONTAL_PIXELS + softwareRenderer->extraLeft + softwareRenderer->extraRight;
+		if (softwareRenderer->outputBufferStride < expectedWidth) {
+			softwareRenderer->wsActive = false;
+			softwareRenderer->wsBattle = false;
+		}
+		if (softwareRenderer->wsActive != softwareRenderer->wsPrevActive) {
+			softwareRenderer->wsPrevActive = softwareRenderer->wsActive;
+			softwareRenderer->oamDirty = 1;
+			memset(softwareRenderer->scanlineDirty, 0xFFFFFFFF, sizeof(softwareRenderer->scanlineDirty));
+		}
+	}
+
+	int extraLeft = softwareRenderer->extraLeft;
+	int extraRight = softwareRenderer->extraRight;
+	int totalWidth = GBA_VIDEO_HORIZONTAL_PIXELS + extraLeft + extraRight;
+	if (softwareRenderer->outputBufferStride < totalWidth) {
+		extraLeft = 0;
+		extraRight = 0;
+		totalWidth = GBA_VIDEO_HORIZONTAL_PIXELS;
+		softwareRenderer->wsActive = false;
+	}
+
 	if (y == GBA_VIDEO_VERTICAL_PIXELS - 1) {
 		softwareRenderer->nextY = 0;
 	} else {
@@ -613,14 +657,23 @@ static void GBAVideoSoftwareRendererDrawScanline(struct GBAVideoRenderer* render
 	mColor* row = &softwareRenderer->outputBuffer[softwareRenderer->outputBufferStride * y];
 	if (GBARegisterDISPCNTIsForcedBlank(softwareRenderer->dispcnt)) {
 		int x;
-		for (x = 0; x < GBA_VIDEO_HORIZONTAL_PIXELS; ++x) {
+		for (x = 0; x < extraLeft; ++x) {
+			row[x] = 0;
+		}
+		for (x = extraLeft; x < extraLeft + GBA_VIDEO_HORIZONTAL_PIXELS; ++x) {
 			row[x] = M_COLOR_WHITE;
+		}
+		for (x = extraLeft + GBA_VIDEO_HORIZONTAL_PIXELS; x < totalWidth; ++x) {
+			row[x] = 0;
 		}
 		return;
 	}
 
 	GBAVideoSoftwareRendererPreprocessBuffer(softwareRenderer);
 	softwareRenderer->spriteCyclesRemaining = GBARegisterDISPCNTIsHblankIntervalFree(softwareRenderer->dispcnt) ? OBJ_HBLANK_FREE_LENGTH : OBJ_LENGTH;
+	if (softwareRenderer->wsActive) {
+		softwareRenderer->spriteCyclesRemaining = (softwareRenderer->spriteCyclesRemaining * totalWidth) / GBA_VIDEO_HORIZONTAL_PIXELS;
+	}
 	int spriteLayers = GBAVideoSoftwareRendererPreprocessSpriteLayer(softwareRenderer, y);
 
 	int w;
@@ -705,28 +758,39 @@ static void GBAVideoSoftwareRendererDrawScanline(struct GBAVideoRenderer* render
 	}
 
 	int x;
+	mColor* dst = softwareRenderer->wsActive ? row : (row + extraLeft);
+	int copyWidth = softwareRenderer->wsActive ? totalWidth : GBA_VIDEO_HORIZONTAL_PIXELS;
+	if (!softwareRenderer->wsActive && (extraLeft > 0 || extraRight > 0)) {
+		memset(row, 0, extraLeft * sizeof(*row));
+		memset(row + extraLeft + GBA_VIDEO_HORIZONTAL_PIXELS, 0, extraRight * sizeof(*row));
+	}
 	if (softwareRenderer->stereo) {
-		for (x = 0; x < GBA_VIDEO_HORIZONTAL_PIXELS; x += 4) {
-			row[x] = softwareRenderer->row[x] & (M_COLOR_RED | M_COLOR_BLUE);
-			row[x] |= softwareRenderer->row[x + 1] & M_COLOR_GREEN;
-			row[x + 1] = softwareRenderer->row[x + 1] & (M_COLOR_RED | M_COLOR_BLUE);
-			row[x + 1] |= softwareRenderer->row[x] & M_COLOR_GREEN;
-			row[x + 2] = softwareRenderer->row[x + 2] & (M_COLOR_RED | M_COLOR_BLUE);
-			row[x + 2] |= softwareRenderer->row[x + 3] & M_COLOR_GREEN;
-			row[x + 3] = softwareRenderer->row[x + 3] & (M_COLOR_RED | M_COLOR_BLUE);
-			row[x + 3] |= softwareRenderer->row[x + 2] & M_COLOR_GREEN;
-
+		for (x = 0; x < copyWidth - 3; x += 4) {
+			dst[x] = softwareRenderer->row[x] & (M_COLOR_RED | M_COLOR_BLUE);
+			dst[x] |= softwareRenderer->row[x + 1] & M_COLOR_GREEN;
+			dst[x + 1] = softwareRenderer->row[x + 1] & (M_COLOR_RED | M_COLOR_BLUE);
+			dst[x + 1] |= softwareRenderer->row[x] & M_COLOR_GREEN;
+			dst[x + 2] = softwareRenderer->row[x + 2] & (M_COLOR_RED | M_COLOR_BLUE);
+			dst[x + 2] |= softwareRenderer->row[x + 3] & M_COLOR_GREEN;
+			dst[x + 3] = softwareRenderer->row[x + 3] & (M_COLOR_RED | M_COLOR_BLUE);
+			dst[x + 3] |= softwareRenderer->row[x + 2] & M_COLOR_GREEN;
+		}
+		for (; x < copyWidth; ++x) {
+			dst[x] = softwareRenderer->row[x];
 		}
 	} else {
 #ifdef COLOR_16_BIT
-		for (x = 0; x < GBA_VIDEO_HORIZONTAL_PIXELS; x += 4) {
-			row[x] = softwareRenderer->row[x];
-			row[x + 1] = softwareRenderer->row[x + 1];
-			row[x + 2] = softwareRenderer->row[x + 2];
-			row[x + 3] = softwareRenderer->row[x + 3];
+		for (x = 0; x < copyWidth - 3; x += 4) {
+			dst[x] = softwareRenderer->row[x];
+			dst[x + 1] = softwareRenderer->row[x + 1];
+			dst[x + 2] = softwareRenderer->row[x + 2];
+			dst[x + 3] = softwareRenderer->row[x + 3];
+		}
+		for (; x < copyWidth; ++x) {
+			dst[x] = softwareRenderer->row[x];
 		}
 #else
-		memcpy(row, softwareRenderer->row, GBA_VIDEO_HORIZONTAL_PIXELS * sizeof(*row));
+		memcpy(dst, softwareRenderer->row, copyWidth * sizeof(*row));
 #endif
 	}
 }
@@ -782,9 +846,16 @@ static void GBAVideoSoftwareRendererPutPixels(struct GBAVideoRenderer* renderer,
 	struct GBAVideoSoftwareRenderer* softwareRenderer = (struct GBAVideoSoftwareRenderer*) renderer;
 
 	const mColor* colorPixels = pixels;
+	size_t width = GBA_VIDEO_HORIZONTAL_PIXELS + softwareRenderer->extraLeft + softwareRenderer->extraRight;
+	if ((size_t) softwareRenderer->outputBufferStride < width) {
+		width = softwareRenderer->outputBufferStride;
+	}
+	if (stride < width) {
+		width = stride;
+	}
 	unsigned i;
 	for (i = 0; i < GBA_VIDEO_VERTICAL_PIXELS; ++i) {
-		memmove(&softwareRenderer->outputBuffer[softwareRenderer->outputBufferStride * i], &colorPixels[stride * i], GBA_VIDEO_HORIZONTAL_PIXELS * BYTES_PER_PIXEL);
+		memmove(&softwareRenderer->outputBuffer[softwareRenderer->outputBufferStride * i], &colorPixels[stride * i], width * BYTES_PER_PIXEL);
 	}
 }
 
@@ -892,17 +963,23 @@ void GBAVideoSoftwareRendererStepWindow(struct GBAVideoSoftwareRenderer* softwar
 }
 
 void GBAVideoSoftwareRendererPreprocessBuffer(struct GBAVideoSoftwareRenderer* softwareRenderer) {
+	int width = softwareRenderer->wsActive
+		? (GBA_VIDEO_HORIZONTAL_PIXELS + softwareRenderer->extraLeft + softwareRenderer->extraRight)
+		: GBA_VIDEO_HORIZONTAL_PIXELS;
 	int x;
-	for (x = 0; x < GBA_VIDEO_HORIZONTAL_PIXELS; x += 4) {
+	for (x = 0; x < width - 3; x += 4) {
 		softwareRenderer->spriteLayer[x] = FLAG_UNWRITTEN;
 		softwareRenderer->spriteLayer[x + 1] = FLAG_UNWRITTEN;
 		softwareRenderer->spriteLayer[x + 2] = FLAG_UNWRITTEN;
 		softwareRenderer->spriteLayer[x + 3] = FLAG_UNWRITTEN;
 	}
+	for (; x < width; ++x) {
+		softwareRenderer->spriteLayer[x] = FLAG_UNWRITTEN;
+	}
 
-	softwareRenderer->windows[0].endX = GBA_VIDEO_HORIZONTAL_PIXELS;
+	softwareRenderer->windows[0].endX = width;
 	softwareRenderer->nWindows = 1;
-	if (GBARegisterDISPCNTIsWin0Enable(softwareRenderer->dispcnt) || GBARegisterDISPCNTIsWin1Enable(softwareRenderer->dispcnt) || GBARegisterDISPCNTIsObjwinEnable(softwareRenderer->dispcnt)) {
+	if (!softwareRenderer->wsActive && (GBARegisterDISPCNTIsWin0Enable(softwareRenderer->dispcnt) || GBARegisterDISPCNTIsWin1Enable(softwareRenderer->dispcnt) || GBARegisterDISPCNTIsObjwinEnable(softwareRenderer->dispcnt))) {
 		softwareRenderer->windows[0].control = softwareRenderer->winout;
 		if (GBARegisterDISPCNTIsWin1Enable(softwareRenderer->dispcnt) && !softwareRenderer->d.disableWIN[1] && softwareRenderer->winN[1].on) {
 			_breakWindow(softwareRenderer, &softwareRenderer->winN[1]);
@@ -1021,7 +1098,11 @@ int GBAVideoSoftwareRendererPreprocessSpriteLayer(struct GBAVideoSoftwareRendere
 	int spriteLayers = 0;
 	if (GBARegisterDISPCNTIsObjEnable(renderer->dispcnt) && !renderer->d.disableOBJ) {
 		if (renderer->oamDirty) {
-			renderer->oamMax = GBAVideoRendererCleanOAM(renderer->d.oam->obj, renderer->sprites, renderer->objOffsetY);
+			if (renderer->wsActive) {
+				renderer->oamMax = GBAVideoRendererCleanOAMExtended(renderer->d.oam->obj, renderer->sprites, renderer->objOffsetY, renderer->extraLeft, renderer->extraRight);
+			} else {
+				renderer->oamMax = GBAVideoRendererCleanOAM(renderer->d.oam->obj, renderer->sprites, renderer->objOffsetY);
+			}
 			renderer->oamDirty = false;
 		}
 		int mosaicV = GBAMosaicControlGetObjV(renderer->mosaic) + 1;

@@ -75,9 +75,11 @@ struct WindowControl {
 #define MAX_WINDOW 5
 
 struct Window {
-	uint8_t endX;
+	uint16_t endX;
 	struct WindowControl control;
 };
+
+struct GBA;
 
 struct GBAVideoSoftwareRenderer {
 	struct GBAVideoRenderer d;
@@ -89,8 +91,8 @@ struct GBAVideoSoftwareRenderer {
 
 	GBARegisterDISPCNT dispcnt;
 
-	uint32_t row[GBA_VIDEO_HORIZONTAL_PIXELS];
-	uint32_t spriteLayer[GBA_VIDEO_HORIZONTAL_PIXELS];
+	uint32_t row[GBA_VIDEO_MAX_HORIZONTAL_PIXELS];
+	uint32_t spriteLayer[GBA_VIDEO_MAX_HORIZONTAL_PIXELS];
 	int32_t spriteCyclesRemaining;
 
 	// BLDCNT
@@ -151,6 +153,13 @@ struct GBAVideoSoftwareRenderer {
 	int end;
 
 	uint8_t lastHighlightAmount;
+
+	struct GBA* gba;
+	int extraLeft;
+	int extraRight;
+	bool wsActive;
+	bool wsBattle;
+	bool wsPrevActive;
 };
 
 void GBAVideoSoftwareRendererCreate(struct GBAVideoSoftwareRenderer* renderer);

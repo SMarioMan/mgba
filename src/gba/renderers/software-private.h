@@ -171,8 +171,9 @@ static inline void _compositeNoBlendNoObjwin(struct GBAVideoSoftwareRenderer* re
 	}
 
 #define BACKGROUND_BITMAP_INIT                                                                                        \
-	int32_t x = background->sx + (renderer->start - 1) * background->dx;                                              \
-	int32_t y = background->sy + (renderer->start - 1) * background->dy;                                              \
+	int32_t wsStartOffset = (renderer->wsActive && background->index == 2) ? renderer->extraLeft : 0;                 \
+	int32_t x = background->sx + (renderer->start - wsStartOffset - 1) * background->dx;                              \
+	int32_t y = background->sy + (renderer->start - wsStartOffset - 1) * background->dy;                              \
 	int mosaicH = 0;                                                                                                  \
 	int mosaicWait = 0;                                                                                               \
 	int32_t localX;                                                                                                   \
@@ -180,15 +181,15 @@ static inline void _compositeNoBlendNoObjwin(struct GBAVideoSoftwareRenderer* re
 	if (background->mosaic) {                                                                                         \
 		int mosaicV = GBAMosaicControlGetBgV(renderer->mosaic) + 1;                                                   \
 		mosaicH = GBAMosaicControlGetBgH(renderer->mosaic) + 1;                                                       \
-		mosaicWait = (mosaicH - renderer->start + GBA_VIDEO_HORIZONTAL_PIXELS * mosaicH) % mosaicH;                   \
+		mosaicWait = (mosaicH - renderer->start + GBA_VIDEO_MAX_HORIZONTAL_PIXELS * mosaicH) % mosaicH;               \
 		int32_t startX = renderer->start - (renderer->start % mosaicH);                                               \
 		--mosaicH;                                                                                                    \
 		localX = -(inY % mosaicV) * background->dmx;                                                                  \
 		localY = -(inY % mosaicV) * background->dmy;                                                                  \
 		x += localX;                                                                                                  \
 		y += localY;                                                                                                  \
-		localX += background->sx + startX * background->dx;                                                           \
-		localY += background->sy + startX * background->dy;                                                           \
+		localX += background->sx + (startX - wsStartOffset) * background->dx;                                         \
+		localY += background->sy + (startX - wsStartOffset) * background->dy;                                         \
 	}                                                                                                                 \
                                                                                                                       \
 	uint32_t flags = background->flags;                                                                               \

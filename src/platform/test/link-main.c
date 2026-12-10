@@ -21,7 +21,9 @@ struct Player {
 	struct GBASIOLockstepDriver stock;
 	struct GBASIORingDriver ring;
 	struct mTimingEvent quantum;
-	mColor pixels[240 * 160], completedPixels[240 * 160];
+	mColor pixels[GBA_VIDEO_MAX_HORIZONTAL_PIXELS * GBA_VIDEO_VERTICAL_PIXELS];
+	mColor completedPixels[GBA_VIDEO_MAX_HORIZONTAL_PIXELS * GBA_VIDEO_VERTICAL_PIXELS];
+	unsigned videoWidth, videoHeight;
 	unsigned id;
 	bool asleep;
     FILE* audio;
@@ -72,11 +74,11 @@ static void profileInstruction(struct ARMCore* cpu, void* context) {
     profile->pending = true;
 }
 
-static bool writeScreen(const char* path, const mColor* pixels) {
+static bool writeScreen(const char* path, const mColor* pixels, unsigned width, unsigned height) {
     FILE* f = fopen(path, "wb");
     if (!f) { perror(path); return false; }
-    bool ok = fprintf(f, "P6\n240 160\n255\n") > 0;
-    for (unsigned j = 0; j < 240 * 160; ++j) {
+    bool ok = fprintf(f, "P6\n%u %u\n255\n", width, height) > 0;
+    for (unsigned j = 0; j < width * height; ++j) {
         mColor c = pixels[j];
 #ifdef COLOR_16_BIT
 #ifdef COLOR_5_6_5
@@ -95,7 +97,7 @@ static bool writeScreen(const char* path, const mColor* pixels) {
 
 static void captureFrame(void* context) {
     struct Player* player = context;
-    memcpy(player->completedPixels, player->pixels, sizeof(player->pixels));
+    memcpy(player->completedPixels, player->pixels, player->videoWidth * player->videoHeight * sizeof(mColor));
     unsigned frame = player->core->frameCounter(player->core);
     if (capturePrefix) {
         uint32_t scene = player->core->rawRead32(player->core, 0x03002E20, -1);
@@ -108,7 +110,7 @@ static void captureFrame(void* context) {
             char path[4096];
             player->captureTaken = true;
             if (snprintf(path, sizeof(path), "%s-f%u-p%u.ppm", capturePrefix, frame, player->id) >= (int) sizeof(path) ||
-                !writeScreen(path, player->completedPixels)) captureFailed = true;
+                !writeScreen(path, player->completedPixels, player->videoWidth, player->videoHeight)) captureFailed = true;
         }
     }
 
@@ -623,6 +625,8 @@ int main(int argc, char** argv) {
 	unsigned dumpWords = 32;
 	unsigned keySlots = 4, autodriveFrame = UINT_MAX, debugStepFrame = UINT_MAX;
 	const char* recordInputPath = NULL;
+	const char* aspectMode = NULL;
+	unsigned aspectWidth = 0;
     bool threadedVideo = false;
 	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false;
 	for (int i = 1; i < argc; ++i) {
@@ -640,6 +644,8 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--bios")) bios = value;
 		else if (!strcmp(option, "--input")) inputPath = value;
 		else if (!strcmp(option, "--screens")) prefix = value;
+		else if (!strcmp(option, "--aspect")) aspectMode = value;
+		else if (!strcmp(option, "--aspect-width") && number(value, &n) && n >= GBA_VIDEO_HORIZONTAL_PIXELS && n <= GBA_VIDEO_MAX_HORIZONTAL_PIXELS) aspectWidth = n;
         else if (!strcmp(option, "--capture-prefix")) capturePrefix = value;
         else if (!strcmp(option, "--capture-scene") && number(value, &n) && n >= 0x08000000 && n < 0x0A000000) captureScene = n;
         else if (!strcmp(option, "--capture-delay") && number(value, &n) && n <= 10000) captureDelay = n;
@@ -686,7 +692,7 @@ int main(int argc, char** argv) {
 		else { fprintf(stderr, "Invalid option: %s %s\n", option, value); return 2; }
 	}
 	if ((capturePrefix && !captureScene) || (!capturePrefix && captureScene) || !rom || (!hle && !bios) || (hle && bios) || players < 1U || players > (ringMode ? GBA_RING_MAX_PLAYERS : 4U) || !frames || expectHost >= players || tracePlayer >= players || (traceStopFrame != UINT_MAX && !tracePath) || (traceFromFrame && (!tracePath || !traceAddress || traceFromFrame > frames || traceFromFrame > traceStopFrame)) || (dumpAddress > UINT32_MAX - dumpWords * 4) || (untilWatch && (!watch || !untilScene)) || (untilScene && !barrierState) || (settleFrames && !untilScene) || (barrierState && !ringMode) || (missedFromFrame != UINT_MAX && (!ringMode || missedFromFrame > frames)) || (expectPoc && !ringMode) || (breakFrame != UINT_MAX && (!ringMode || restoreFrame <= breakFrame))) {
-		fprintf(stderr, "Usage: mgba-link --rom FILE (--bios FILE | --hle) --players 1..4 [--ring (1..16 consoles)] [--ring-missed-from N] [--frames N] [--input CSV] [--screens PREFIX] [--watch ADDRESS] [--expect-poc]\n");
+		fprintf(stderr, "Usage: mgba-link --rom FILE (--bios FILE | --hle) --players 1..4 [--ring (1..16 consoles)] [--ring-missed-from N] [--frames N] [--input CSV] [--screens PREFIX] [--aspect stock|widescreen|auto] [--aspect-width N] [--watch ADDRESS] [--expect-poc]\n");
 		return 2;
 	}
 	struct Input* inputs = NULL;
@@ -774,10 +780,17 @@ int main(int argc, char** argv) {
 		mCoreConfigSetOverrideIntValue(&core->config, "threadedVideo", threadedVideo);
 		mCoreConfigSetOverrideIntValue(&core->config, "mute", false);
         mCoreConfigSetOverrideIntValue(&core->config, "volume", 0x100);
+		if (aspectMode) {
+			mCoreConfigSetOverrideValue(&core->config, "gba.aspectMode", aspectMode);
+		}
+		if (aspectWidth) {
+			mCoreConfigSetOverrideIntValue(&core->config, "gba.aspectWidth", aspectWidth);
+		}
 		mCoreLoadConfig(core);
 		core->opts.useBios = !hle;
 		core->opts.skipBios = hle;
-		core->setVideoBuffer(core, p[i].pixels, 240);
+		core->currentVideoSize(core, &p[i].videoWidth, &p[i].videoHeight);
+		core->setVideoBuffer(core, p[i].pixels, p[i].videoWidth);
         if (audioPrefix) {
             char path[PATH_MAX];
             if (snprintf(path, sizeof(path), "%s-%u.wav", audioPrefix, i) >= (int)sizeof(path)) {
@@ -1150,7 +1163,7 @@ int main(int argc, char** argv) {
 		if (prefix) {
 			char path[4096];
 			if (snprintf(path, sizeof(path), "%s-%u.ppm", prefix, i) >= (int) sizeof(path)) { result = 1; continue; }
-            if (!writeScreen(path, p[i].completedPixels)) result = 1;
+            if (!writeScreen(path, p[i].completedPixels, p[i].videoWidth, p[i].videoHeight)) result = 1;
 		}
 	}
 	printf("],\"missedSamples\":[");

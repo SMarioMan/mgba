@@ -23,6 +23,7 @@ set(SOURCE_FILES
 	renderers/cache-set.c
 	renderers/common.c
 	renderers/gl.c
+	renderers/mksc-widescreen.c
 	renderers/software-bg.c
 	renderers/software-mode0.c
 	renderers/software-obj.c

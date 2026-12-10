@@ -284,6 +284,7 @@ static bool _GBACoreInit(struct mCore* core) {
 	GBAVideoAssociateRenderer(&gba->video, &gbacore->dummyRenderer);
 
 	GBAVideoSoftwareRendererCreate(&gbacore->renderer);
+	gbacore->renderer.gba = gba;
 	gbacore->renderer.outputBuffer = NULL;
 
 #ifdef BUILD_GLES3
@@ -387,6 +388,8 @@ static void _GBACoreLoadConfig(struct mCore* core, const struct mCoreConfig* con
 	mCoreConfigCopyValue(&core->config, config, "allowOpposingDirections");
 	mCoreConfigCopyValue(&core->config, config, "gba.bios");
 	mCoreConfigCopyValue(&core->config, config, "gba.forceGbp");
+	mCoreConfigCopyValue(&core->config, config, "gba.aspectMode");
+	mCoreConfigCopyValue(&core->config, config, "gba.aspectWidth");
 	mCoreConfigCopyValue(&core->config, config, "vbaBugCompat");
 
 #ifndef DISABLE_THREADING
@@ -394,6 +397,43 @@ static void _GBACoreLoadConfig(struct mCore* core, const struct mCoreConfig* con
 #endif
 	mCoreConfigCopyValue(&core->config, config, "hwaccelVideo");
 	mCoreConfigCopyValue(&core->config, config, "videoScale");
+
+	{
+		struct GBACore* gbacore = (struct GBACore*) core;
+		int targetWidth = GBA_VIDEO_HORIZONTAL_PIXELS;
+		const char* aspectMode = mCoreConfigGetValue(config, "gba.aspectMode");
+		if (aspectMode) {
+			if (strcasecmp(aspectMode, "widescreen") == 0) {
+				targetWidth = 284;
+			} else if (strcasecmp(aspectMode, "auto") == 0) {
+				int customWidth = 0;
+				if (mCoreConfigGetIntValue(config, "gba.aspectWidth", &customWidth) && customWidth >= GBA_VIDEO_HORIZONTAL_PIXELS) {
+					targetWidth = customWidth;
+				} else {
+					targetWidth = 284;
+				}
+			}
+		}
+		if (targetWidth < GBA_VIDEO_HORIZONTAL_PIXELS) {
+			targetWidth = GBA_VIDEO_HORIZONTAL_PIXELS;
+		} else if (targetWidth > GBA_VIDEO_MAX_HORIZONTAL_PIXELS) {
+			targetWidth = GBA_VIDEO_MAX_HORIZONTAL_PIXELS;
+		}
+		targetWidth &= ~1;
+		int extra = targetWidth - GBA_VIDEO_HORIZONTAL_PIXELS;
+		int newLeft = extra / 2;
+		int newRight = extra - newLeft;
+		if (gbacore->renderer.extraLeft != newLeft || gbacore->renderer.extraRight != newRight) {
+			gbacore->renderer.extraLeft = newLeft;
+			gbacore->renderer.extraRight = newRight;
+			memset(gbacore->renderer.scanlineDirty, 0xFFFFFFFF, sizeof(gbacore->renderer.scanlineDirty));
+			if (gba->stream && gba->stream->videoDimensionsChanged) {
+				unsigned width, height;
+				core->currentVideoSize(core, &width, &height);
+				gba->stream->videoDimensionsChanged(gba->stream, width, height);
+			}
+		}
+	}
 }
 
 static void _GBACoreReloadConfigOption(struct mCore* core, const char* option, const struct mCoreConfig* config) {
@@ -444,6 +484,47 @@ static void _GBACoreReloadConfigOption(struct mCore* core, const char* option, c
 	}
 
 	struct GBACore* gbacore = (struct GBACore*) core;
+	if (strcmp("gba.aspectMode", option) == 0 || strcmp("gba.aspectWidth", option) == 0) {
+		if (config != &core->config) {
+			mCoreConfigCopyValue(&core->config, config, "gba.aspectMode");
+			mCoreConfigCopyValue(&core->config, config, "gba.aspectWidth");
+		}
+		int targetWidth = GBA_VIDEO_HORIZONTAL_PIXELS;
+		const char* aspectMode = mCoreConfigGetValue(&core->config, "gba.aspectMode");
+		if (aspectMode) {
+			if (strcasecmp(aspectMode, "widescreen") == 0) {
+				targetWidth = 284;
+			} else if (strcasecmp(aspectMode, "auto") == 0) {
+				int customWidth = 0;
+				if (mCoreConfigGetIntValue(&core->config, "gba.aspectWidth", &customWidth) && customWidth >= GBA_VIDEO_HORIZONTAL_PIXELS) {
+					targetWidth = customWidth;
+				} else {
+					targetWidth = 284;
+				}
+			}
+		}
+		if (targetWidth < GBA_VIDEO_HORIZONTAL_PIXELS) {
+			targetWidth = GBA_VIDEO_HORIZONTAL_PIXELS;
+		} else if (targetWidth > GBA_VIDEO_MAX_HORIZONTAL_PIXELS) {
+			targetWidth = GBA_VIDEO_MAX_HORIZONTAL_PIXELS;
+		}
+		targetWidth &= ~1;
+		int extra = targetWidth - GBA_VIDEO_HORIZONTAL_PIXELS;
+		int newLeft = extra / 2;
+		int newRight = extra - newLeft;
+		if (gbacore->renderer.extraLeft != newLeft || gbacore->renderer.extraRight != newRight) {
+			gbacore->renderer.extraLeft = newLeft;
+			gbacore->renderer.extraRight = newRight;
+			gbacore->renderer.oamDirty = 1;
+			memset(gbacore->renderer.scanlineDirty, 0xFFFFFFFF, sizeof(gbacore->renderer.scanlineDirty));
+			if (gba->stream && gba->stream->videoDimensionsChanged) {
+				unsigned width, height;
+				core->currentVideoSize(core, &width, &height);
+				gba->stream->videoDimensionsChanged(gba->stream, width, height);
+			}
+		}
+		return;
+	}
 #ifdef BUILD_GLES3
 	if (strcmp("videoScale", option) == 0) {
 		if (config != &core->config) {
@@ -513,17 +594,17 @@ static void _GBACoreBaseVideoSize(const struct mCore* core, unsigned* width, uns
 }
 
 static void _GBACoreCurrentVideoSize(const struct mCore* core, unsigned* width, unsigned* height) {
-	int scale = 1;
-#ifdef BUILD_GLES3
 	const struct GBACore* gbacore = (const struct GBACore*) core;
+	int scale = 1;
+	int extra = gbacore->renderer.extraLeft + gbacore->renderer.extraRight;
+#ifdef BUILD_GLES3
 	if (gbacore->glRenderer.outputTex != (unsigned) -1) {
 		scale = gbacore->glRenderer.scale;
+		extra = 0;
 	}
-#else
-	UNUSED(core);
 #endif
 
-	*width = GBA_VIDEO_HORIZONTAL_PIXELS * scale;
+	*width = (GBA_VIDEO_HORIZONTAL_PIXELS + extra) * scale;
 	*height = GBA_VIDEO_VERTICAL_PIXELS * scale;
 }
 

@@ -320,13 +320,20 @@ void CoreController::loadConfig(ConfigController* config) {
 	m_preload = config->getOption("preload", true).toInt();
 
 	QSize sizeBefore = screenDimensions();
-	m_activeBuffer.resize(256 * 224 * sizeof(mColor));
+	m_activeBuffer.resize(std::max<qsizetype>(256 * 224, qsizetype(sizeBefore.width()) * sizeBefore.height()) * sizeof(mColor));
 	m_threadContext.core->setVideoBuffer(m_threadContext.core, reinterpret_cast<mColor*>(m_activeBuffer.data()), sizeBefore.width());
 
 	mCoreLoadForeignConfig(m_threadContext.core, config->config());
 
 	QSize sizeAfter = screenDimensions();
 	m_activeBuffer.resize(sizeAfter.width() * sizeAfter.height() * sizeof(mColor));
+	{
+		QMutexLocker locker(&m_bufferMutex);
+		if (m_completeBuffer.size() != m_activeBuffer.size()) {
+			m_completeBuffer.resize(m_activeBuffer.size());
+			m_completeBuffer.fill(0);
+		}
+	}
 	m_threadContext.core->setVideoBuffer(m_threadContext.core, reinterpret_cast<mColor*>(m_activeBuffer.data()), sizeAfter.width());
 
 	if (hasStarted()) {
