@@ -628,6 +628,9 @@ int main(int argc, char** argv) {
 	const char* aspectMode = NULL;
 	const char* saveType = NULL;
 	const char* saveFile = NULL;
+	unsigned cartlessFrom = UINT_MAX;
+	unsigned switchTopologyFrame = UINT_MAX;
+	bool topologySwitched = false;
 	unsigned aspectWidth = 0;
     bool threadedVideo = false;
 	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
@@ -694,6 +697,8 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--restore-frame") && number(value, &n) && n < UINT_MAX) restoreFrame = n;
 		else if (!strcmp(option, "--save-type")) saveType = value;
 		else if (!strcmp(option, "--save-file")) saveFile = value;
+		else if (!strcmp(option, "--cartless-from") && number(value, &n) && n < GBA_RING_MAX_PLAYERS) cartlessFrom = n;
+		else if (!strcmp(option, "--switch-topology-at") && number(value, &n) && n < UINT_MAX) switchTopologyFrame = n;
 		else { fprintf(stderr, "Invalid option: %s %s\n", option, value); return 2; }
 	}
 	if ((capturePrefix && !captureScene) || (!capturePrefix && captureScene) || !rom || (!hle && !bios) || (hle && bios) || players < 1U || players > (ringMode ? GBA_RING_MAX_PLAYERS : 4U) || !frames || expectHost >= players || tracePlayer >= players || (traceStopFrame != UINT_MAX && !tracePath) || (traceFromFrame && (!tracePath || !traceAddress || traceFromFrame > frames || traceFromFrame > traceStopFrame)) || (dumpAddress > UINT32_MAX - dumpWords * 4) || (untilWatch && (!watch || !untilScene)) || (untilScene && !barrierState) || (settleFrames && !untilScene) || (barrierState && !ringMode) || (missedFromFrame != UINT_MAX && (!ringMode || missedFromFrame > frames)) || (expectPoc && !ringMode) || (breakFrame != UINT_MAX && (!ringMode || restoreFrame <= breakFrame))) {
@@ -819,7 +824,9 @@ int main(int argc, char** argv) {
 				fprintf(stderr, "BIOS/ROM load failed\n"); goto done;
 			}
 		}
-		if (!mCoreLoadFile(core, rom)) { fprintf(stderr, "ROM load failed\n"); goto done; }
+		if (i < cartlessFrom) {
+			if (!mCoreLoadFile(core, rom)) { fprintf(stderr, "ROM load failed\n"); goto done; }
+		}
 		struct GBA* gba = core->board;
 		if (saveFile && i == 0) {
 			struct VFile* sf = VFileOpen(saveFile, O_RDWR | O_CREAT);
@@ -882,6 +889,22 @@ int main(int argc, char** argv) {
 		for (unsigned i = 0; i < players; ++i) {
 			unsigned f = p[i].core->frameCounter(p[i].core);
 			if (f < minFrame) minFrame = f;
+		}
+		if (!ringMode && !topologySwitched && minFrame >= switchTopologyFrame) {
+			topologySwitched = true;
+			for (unsigned i = 0; i < players; ++i) {
+				struct GBA* gba = p[i].core->board;
+				GBASIOSetDriver(&gba->sio, NULL);
+				p[i].asleep = false;
+			}
+			for (unsigned i = 0; i < players; ++i) {
+				struct GBA* gba = p[i].core->board;
+				if (!GBASIORingAttach(&ring, &p[i].ring)) goto done;
+				GBASIOSetDriver(&gba->sio, &p[i].ring.d);
+				p[i].quantum = (struct mTimingEvent) { .context = &p[i], .callback = yieldRingCore, .name = "Ring runner scheduling quantum", .priority = 0xFF };
+				mTimingSchedule(p[i].core->timing, &p[i].quantum, ringQuantum);
+			}
+			ringMode = true;
 		}
 #ifdef ENABLE_DEBUGGERS
 	if (tracePath && traceAddress && !debuggerAttached && minFrame >= traceFromFrame) {
