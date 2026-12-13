@@ -626,6 +626,8 @@ int main(int argc, char** argv) {
 	unsigned keySlots = 4, autodriveFrame = UINT_MAX, debugStepFrame = UINT_MAX;
 	const char* recordInputPath = NULL;
 	const char* aspectMode = NULL;
+	const char* saveType = NULL;
+	const char* saveFile = NULL;
 	unsigned aspectWidth = 0;
     bool threadedVideo = false;
 	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
@@ -690,6 +692,8 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--expect-host") && number(value, &n) && n < GBA_RING_MAX_PLAYERS) expectHost = n;
 		else if (!strcmp(option, "--break-frame") && number(value, &n) && n < UINT_MAX) breakFrame = n;
 		else if (!strcmp(option, "--restore-frame") && number(value, &n) && n < UINT_MAX) restoreFrame = n;
+		else if (!strcmp(option, "--save-type")) saveType = value;
+		else if (!strcmp(option, "--save-file")) saveFile = value;
 		else { fprintf(stderr, "Invalid option: %s %s\n", option, value); return 2; }
 	}
 	if ((capturePrefix && !captureScene) || (!capturePrefix && captureScene) || !rom || (!hle && !bios) || (hle && bios) || players < 1U || players > (ringMode ? GBA_RING_MAX_PLAYERS : 4U) || !frames || expectHost >= players || tracePlayer >= players || (traceStopFrame != UINT_MAX && !tracePath) || (traceFromFrame && (!tracePath || !traceAddress || traceFromFrame > frames || traceFromFrame > traceStopFrame)) || (dumpAddress > UINT32_MAX - dumpWords * 4) || (untilWatch && (!watch || !untilScene)) || (untilScene && !barrierState) || (settleFrames && !untilScene) || (barrierState && !ringMode) || (missedFromFrame != UINT_MAX && (!ringMode || missedFromFrame > frames)) || (expectPoc && !ringMode) || (breakFrame != UINT_MAX && (!ringMode || restoreFrame <= breakFrame))) {
@@ -817,6 +821,19 @@ int main(int argc, char** argv) {
 		}
 		if (!mCoreLoadFile(core, rom)) { fprintf(stderr, "ROM load failed\n"); goto done; }
 		struct GBA* gba = core->board;
+		if (saveFile && i == 0) {
+			struct VFile* sf = VFileOpen(saveFile, O_RDWR | O_CREAT);
+			if (!sf || !core->loadSave(core, sf)) {
+				if (sf) sf->close(sf);
+				fprintf(stderr, "Save load failed: %s\n", saveFile); goto done;
+			}
+		}
+		if (saveType) {
+			if (!strcmp(saveType, "sram")) GBASavedataForceType(&gba->memory.savedata, GBA_SAVEDATA_SRAM);
+			else if (!strcmp(saveType, "sram512")) GBASavedataForceType(&gba->memory.savedata, GBA_SAVEDATA_SRAM512);
+			else if (!strcmp(saveType, "flash512")) GBASavedataForceType(&gba->memory.savedata, GBA_SAVEDATA_FLASH512);
+			else { fprintf(stderr, "Unknown --save-type: %s\n", saveType); goto done; }
+		}
 		if (ringMode) {
 			if (!GBASIORingAttach(&ring, &p[i].ring)) goto done;
 			GBASIOSetDriver(&gba->sio, &p[i].ring.d);
