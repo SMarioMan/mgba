@@ -8,6 +8,14 @@
 
 #include "gba/renderers/software-private.h"
 
+struct GBA;
+
+bool GBAMkscDetectWidescreen(struct GBA* gba, const uint16_t* vram, uint16_t dispcnt, uint16_t bg0cnt,
+                             int extraLeft, int extraRight, bool* outBattle);
+
+int32_t GBAMkscAdjustSpriteX(bool wsBattle, int extraLeft, int extraRight,
+                             const struct GBAObj* sprite, int index, int32_t x);
+
 void GBAVideoSoftwareRendererDetectWidescreen(struct GBAVideoSoftwareRenderer* renderer);
 
 void GBAVideoSoftwareRendererDrawBackgroundMode0Hud(struct GBAVideoSoftwareRenderer* renderer,

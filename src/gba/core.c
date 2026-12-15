@@ -289,6 +289,7 @@ static bool _GBACoreInit(struct mCore* core) {
 
 #ifdef BUILD_GLES3
 	GBAVideoGLRendererCreate(&gbacore->glRenderer);
+	gbacore->glRenderer.gba = gba;
 	gbacore->glRenderer.outputTex = -1;
 #endif
 
@@ -423,15 +424,26 @@ static void _GBACoreLoadConfig(struct mCore* core, const struct mCoreConfig* con
 		int extra = targetWidth - GBA_VIDEO_HORIZONTAL_PIXELS;
 		int newLeft = extra / 2;
 		int newRight = extra - newLeft;
+		bool changed = false;
 		if (gbacore->renderer.extraLeft != newLeft || gbacore->renderer.extraRight != newRight) {
 			gbacore->renderer.extraLeft = newLeft;
 			gbacore->renderer.extraRight = newRight;
 			memset(gbacore->renderer.scanlineDirty, 0xFFFFFFFF, sizeof(gbacore->renderer.scanlineDirty));
-			if (gba->stream && gba->stream->videoDimensionsChanged) {
-				unsigned width, height;
-				core->currentVideoSize(core, &width, &height);
-				gba->stream->videoDimensionsChanged(gba->stream, width, height);
-			}
+			changed = true;
+		}
+#ifdef BUILD_GLES3
+		if (gbacore->glRenderer.extraLeft != newLeft || gbacore->glRenderer.extraRight != newRight) {
+			gbacore->glRenderer.extraLeft = newLeft;
+			gbacore->glRenderer.extraRight = newRight;
+			gbacore->glRenderer.aspectDirty = true;
+			gbacore->glRenderer.oamDirty = true;
+			changed = true;
+		}
+#endif
+		if (changed && gba->stream && gba->stream->videoDimensionsChanged) {
+			unsigned width, height;
+			core->currentVideoSize(core, &width, &height);
+			gba->stream->videoDimensionsChanged(gba->stream, width, height);
 		}
 	}
 }
@@ -512,16 +524,27 @@ static void _GBACoreReloadConfigOption(struct mCore* core, const char* option, c
 		int extra = targetWidth - GBA_VIDEO_HORIZONTAL_PIXELS;
 		int newLeft = extra / 2;
 		int newRight = extra - newLeft;
+		bool changed = false;
 		if (gbacore->renderer.extraLeft != newLeft || gbacore->renderer.extraRight != newRight) {
 			gbacore->renderer.extraLeft = newLeft;
 			gbacore->renderer.extraRight = newRight;
 			gbacore->renderer.oamDirty = 1;
 			memset(gbacore->renderer.scanlineDirty, 0xFFFFFFFF, sizeof(gbacore->renderer.scanlineDirty));
-			if (gba->stream && gba->stream->videoDimensionsChanged) {
-				unsigned width, height;
-				core->currentVideoSize(core, &width, &height);
-				gba->stream->videoDimensionsChanged(gba->stream, width, height);
-			}
+			changed = true;
+		}
+#ifdef BUILD_GLES3
+		if (gbacore->glRenderer.extraLeft != newLeft || gbacore->glRenderer.extraRight != newRight) {
+			gbacore->glRenderer.extraLeft = newLeft;
+			gbacore->glRenderer.extraRight = newRight;
+			gbacore->glRenderer.aspectDirty = true;
+			gbacore->glRenderer.oamDirty = true;
+			changed = true;
+		}
+#endif
+		if (changed && gba->stream && gba->stream->videoDimensionsChanged) {
+			unsigned width, height;
+			core->currentVideoSize(core, &width, &height);
+			gba->stream->videoDimensionsChanged(gba->stream, width, height);
 		}
 		return;
 	}
@@ -600,7 +623,7 @@ static void _GBACoreCurrentVideoSize(const struct mCore* core, unsigned* width, 
 #ifdef BUILD_GLES3
 	if (gbacore->glRenderer.outputTex != (unsigned) -1) {
 		scale = gbacore->glRenderer.scale;
-		extra = 0;
+		extra = gbacore->glRenderer.extraLeft + gbacore->glRenderer.extraRight;
 	}
 #endif
 

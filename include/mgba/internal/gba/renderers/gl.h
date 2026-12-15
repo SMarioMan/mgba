@@ -99,6 +99,7 @@ enum {
 	GBA_GL_BG_RANGE,
 	GBA_GL_BG_MOSAIC,
 	GBA_GL_BG_OLDCHARBASE,
+	GBA_GL_BG_WS,
 
 	GBA_GL_OBJ_VRAM = 2,
 	GBA_GL_OBJ_PALETTE,
@@ -121,6 +122,7 @@ enum {
 	GBA_GL_WIN_CIRCLE0,
 	GBA_GL_WIN_CIRCLE1,
 	GBA_GL_WIN_DISABLE_INTERP,
+	GBA_GL_WIN_WS_EXTRA_LEFT,
 
 	GBA_GL_FINALIZE_SCALE = 2,
 	GBA_GL_FINALIZE_LAYERS,
@@ -128,6 +130,7 @@ enum {
 	GBA_GL_FINALIZE_WINDOW,
 	GBA_GL_FINALIZE_PALETTE,
 	GBA_GL_FINALIZE_BACKDROP,
+	GBA_GL_FINALIZE_WS_PILLARBOX,
 
 	GBA_GL_UNIFORM_MAX = 14
 };
@@ -138,10 +141,13 @@ struct GBAVideoGLShader {
 	GLuint uniforms[GBA_GL_UNIFORM_MAX];
 };
 
+struct GBA;
+
 struct GBAVideoGLRenderer {
 	struct GBAVideoRenderer d;
 
 	uint32_t* temporaryBuffer;
+	size_t temporaryBufferSize;
 
 	struct GBAVideoGLBackground bg[4];
 
@@ -207,6 +213,13 @@ struct GBAVideoGLRenderer {
 	int lastY;
 
 	int scale;
+
+	struct GBA* gba;
+	int extraLeft;
+	int extraRight;
+	bool wsActive;
+	bool wsBattle;
+	bool aspectDirty;
 };
 
 void GBAVideoGLRendererCreate(struct GBAVideoGLRenderer* renderer);

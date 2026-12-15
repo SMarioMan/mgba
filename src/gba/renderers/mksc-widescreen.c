@@ -44,42 +44,41 @@ static inline bool _isRightHud(int x, int y) {
 	return _inRectList(kRightHud, sizeof(kRightHud) / sizeof(kRightHud[0]), x, y);
 }
 
-void GBAVideoSoftwareRendererDetectWidescreen(struct GBAVideoSoftwareRenderer* renderer) {
-	renderer->wsActive = false;
-	renderer->wsBattle = false;
-
-	if (renderer->extraLeft <= 0 && renderer->extraRight <= 0) {
-		return;
+bool GBAMkscDetectWidescreen(struct GBA* gba, const uint16_t* vram, uint16_t dispcnt, uint16_t bg0cnt,
+                             int extraLeft, int extraRight, bool* outBattle) {
+	if (outBattle) {
+		*outBattle = false;
 	}
-	struct GBA* gba = renderer->gba;
-	if (!gba || !gba->memory.rom || gba->memory.romSize < 0xC0) {
-		return;
+
+	if (extraLeft <= 0 && extraRight <= 0) {
+		return false;
+	}
+	if (!gba || !vram || !gba->memory.rom || gba->memory.romSize < 0xC0) {
+		return false;
 	}
 
 	const uint8_t* rom = (const uint8_t*) gba->memory.rom;
 	if (rom[0xAC] != 'A' || rom[0xAD] != 'M' || rom[0xAE] != 'K') {
-		return;
+		return false;
 	}
 	if (rom[0xAF] != 'E' && rom[0xAF] != 'J' && rom[0xAF] != 'P') {
-		return;
+		return false;
 	}
 
-	uint16_t dispcnt = renderer->dispcnt;
 	if ((dispcnt & 7) > 1) {
-		return;
+		return false;
 	}
 	// Require BG0..BG3 and OBJ enabled, and no transition windows active.
 	if ((dispcnt & 0x1F00) != 0x1F00 || (dispcnt & 0xE000) != 0) {
-		return;
+		return false;
 	}
 
-	uint16_t bg0cnt = gba->memory.io[GBA_REG_BG0CNT >> 1];
 	if (bg0cnt != 0x0700 && bg0cnt != 0x0600) {
-		return;
+		return false;
 	}
 
 	unsigned mapBlock = (bg0cnt >> 8) & 0x1F;
-	const uint16_t* map = &renderer->d.vram[(mapBlock * 0x800) >> 1];
+	const uint16_t* map = &vram[(mapBlock * 0x800) >> 1];
 
 	uint16_t raceFlags = 0;
 	LOAD_16LE(raceFlags, 0x361E, gba->memory.iwram);
@@ -98,9 +97,10 @@ void GBAVideoSoftwareRendererDetectWidescreen(struct GBAVideoSoftwareRenderer* r
 			(map[15] & 0x3FF) == 0x76 &&
 			(map[16] & 0x3FF) == 0x74;
 		if (portraitFrame && itemBox) {
-			renderer->wsActive = true;
-			renderer->wsBattle = true;
-			return;
+			if (outBattle) {
+				*outBattle = true;
+			}
+			return true;
 		}
 	}
 
@@ -113,9 +113,16 @@ void GBAVideoSoftwareRendererDetectWidescreen(struct GBAVideoSoftwareRenderer* r
 		((map[18] & 0x3FF) == 0x04A && (map[19] & 0x3FF) == 0x04B && (map[20] & 0x3FF) == 0x04C) ||
 		((map[18] & 0x3FF) == 0x044 && (map[19] & 0x3FF) == 0x045 && (map[20] & 0x3FF) == 0x046);
 	if (hasLap && hasTimeOrLap) {
-		renderer->wsActive = true;
-		renderer->wsBattle = false;
+		return true;
 	}
+	return false;
+}
+
+void GBAVideoSoftwareRendererDetectWidescreen(struct GBAVideoSoftwareRenderer* renderer) {
+	uint16_t bg0cnt = renderer->gba ? renderer->gba->memory.io[GBA_REG_BG0CNT >> 1] : 0;
+	renderer->wsActive = GBAMkscDetectWidescreen(
+		renderer->gba, renderer->d.vram, renderer->dispcnt, bg0cnt,
+		renderer->extraLeft, renderer->extraRight, &renderer->wsBattle);
 }
 
 void GBAVideoSoftwareRendererDrawBackgroundMode0Hud(struct GBAVideoSoftwareRenderer* renderer,
@@ -232,8 +239,8 @@ void GBAVideoSoftwareRendererDrawBackgroundMode0Hud(struct GBAVideoSoftwareRende
 	}
 }
 
-int32_t GBAVideoSoftwareRendererAdjustSpriteX(const struct GBAVideoSoftwareRenderer* renderer,
-                                              const struct GBAObj* sprite, int index, int32_t x) {
+int32_t GBAMkscAdjustSpriteX(bool wsBattle, int extraLeft, int extraRight,
+                             const struct GBAObj* sprite, int index, int32_t x) {
 	uint16_t attr0 = sprite->a;
 	uint16_t attr1 = sprite->b;
 	uint16_t attr2 = sprite->c;
@@ -246,7 +253,7 @@ int32_t GBAVideoSoftwareRendererAdjustSpriteX(const struct GBAVideoSoftwareRende
 	}
 
 	// Battle HUD balloons (left-anchored; 0xDF00 matches both stock 4-bpp 0x8000 and mksc-ring 8-bpp 0xA000).
-	if (renderer->wsBattle &&
+	if (wsBattle &&
 	    (attr0 & 0xDF00) == 0x8000 &&
 	    (attr1 & 0xFE00) == 0 &&
 	    (rawX == 24 || rawX == 29 || rawX == 34) &&
@@ -261,10 +268,15 @@ int32_t GBAVideoSoftwareRendererAdjustSpriteX(const struct GBAVideoSoftwareRende
 	    (attr1 & 0xC000) == 0 &&
 	    rawX >= 160 && rawX < 240 &&
 	    rawY >= 72 && rawY < 160) {
-		return x + renderer->extraLeft + renderer->extraRight;
+		return x + extraLeft + extraRight;
 	}
 
-	return x + renderer->extraLeft;
+	return x + extraLeft;
+}
+
+int32_t GBAVideoSoftwareRendererAdjustSpriteX(const struct GBAVideoSoftwareRenderer* renderer,
+                                              const struct GBAObj* sprite, int index, int32_t x) {
+	return GBAMkscAdjustSpriteX(renderer->wsBattle, renderer->extraLeft, renderer->extraRight, sprite, index, x);
 }
 
 int GBAVideoRendererCleanOAMExtended(struct GBAObj* oam, struct GBAVideoRendererSprite* sprites,
