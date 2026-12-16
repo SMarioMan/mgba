@@ -9,6 +9,7 @@
 
 #include <mgba/core/cache-set.h>
 #include <mgba/internal/arm/macros.h>
+#include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/io.h>
 #include <mgba/internal/gba/renderers/cache-set.h>
 #include <mgba-util/memory.h>
@@ -833,6 +834,9 @@ void GBAVideoGLRendererInit(struct GBAVideoRenderer* renderer) {
 	struct GBAVideoGLRenderer* glRenderer = (struct GBAVideoGLRenderer*) renderer;
 	glRenderer->temporaryBuffer = NULL;
 	glRenderer->temporaryBufferSize = 0;
+	if (glRenderer->gba) {
+		glRenderer->gba->video.renderScale = glRenderer->scale > 0 ? glRenderer->scale : 1;
+	}
 
 	glGenFramebuffers(GBA_GL_FBO_MAX, glRenderer->fbo);
 	glGenTextures(GBA_GL_TEX_MAX, glRenderer->layers);
@@ -2273,6 +2277,9 @@ void GBAVideoGLRendererDrawWindow(struct GBAVideoGLRenderer* renderer, int y) {
 
 void GBAVideoGLRendererSetScale(struct GBAVideoGLRenderer* renderer, int scale) {
 	if (scale < 1) scale = 1;
+	if (renderer->gba) {
+		renderer->gba->video.renderScale = scale;
+	}
 	if (scale == renderer->scale && !renderer->aspectDirty) {
 		return;
 	}

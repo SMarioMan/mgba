@@ -60,6 +60,7 @@ void GBAVideoInit(struct GBAVideo* video) {
 	video->renderer = NULL;
 	video->vram = anonymousMemoryMap(GBA_SIZE_VRAM);
 	video->frameskip = 0;
+	video->renderScale = 1;
 	video->event.name = "GBA Video";
 	video->event.callback = NULL;
 	video->event.context = video;
@@ -129,6 +130,7 @@ void GBAVideoAssociateRenderer(struct GBAVideo* video, struct GBAVideoRenderer* 
 		renderer->cache = NULL;
 	}
 	video->renderer = renderer;
+	video->renderScale = 1;
 	renderer->palette = video->palette;
 	renderer->vram = video->vram;
 	renderer->oam = &video->oam;

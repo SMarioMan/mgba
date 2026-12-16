@@ -987,6 +987,8 @@ uint16_t GBAIORead(struct GBA* gba, uint32_t address) {
 	case GBA_REG_EXWAITCNT_HI:
 		address += GBA_REG_INTERNAL_EXWAITCNT_LO - GBA_REG_EXWAITCNT_LO;
 		break;
+	case GBA_REG_RENDER_SCALE:
+		return 0x5C00 | ((gba->video.renderScale > 0 ? gba->video.renderScale : 1) & 0xFF);
 	case GBA_REG_DEBUG_ENABLE:
 		if (gba->debug) {
 			return 0x1DEA;
