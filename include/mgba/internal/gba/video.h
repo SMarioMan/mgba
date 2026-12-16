@@ -230,6 +230,7 @@ struct GBAVideo {
 	int frameskip;
 	int frameskipCounter;
 	int renderScale;
+	uint16_t oamSubpixel[128];
 };
 
 void GBAVideoInit(struct GBAVideo* video);

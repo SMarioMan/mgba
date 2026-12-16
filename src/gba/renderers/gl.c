@@ -1899,11 +1899,23 @@ void GBAVideoGLRendererDrawSprite(struct GBAVideoGLRenderer* renderer, struct GB
 		return;
 	}
 
+	int subPxX = 0;
+	int subPxY = 0;
+	if (renderer->scale > 1 && renderer->gba && (unsigned) spriteIndex < 128) {
+		uint16_t sub = renderer->gba->video.oamSubpixel[spriteIndex];
+		if (sub) {
+			int8_t sx = (int8_t) (sub & 0xFF);
+			int8_t sy = (int8_t) (sub >> 8);
+			subPxX = (sx * renderer->scale + (sx >= 0 ? 8 : -8)) / 16;
+			subPxY = (sy * renderer->scale + (sy >= 0 ? 8 : -8)) / 16;
+		}
+	}
+
 	const struct GBAVideoGLShader* shader = &renderer->objShader[GBAObjAttributesAGet256Color(sprite->a)];
 	const GLuint* uniforms = shader->uniforms;
 	glBindFramebuffer(GL_FRAMEBUFFER, renderer->fbo[GBA_GL_FBO_OBJ]);
-	glViewport(x * renderer->scale, spriteY * renderer->scale, totalWidth * renderer->scale, totalHeight * renderer->scale);
-	glScissor(x * renderer->scale, renderer->firstY * renderer->scale, totalWidth * renderer->scale, (y - renderer->firstY + 1) * renderer->scale);
+	glViewport(x * renderer->scale + subPxX, spriteY * renderer->scale + subPxY, totalWidth * renderer->scale, totalHeight * renderer->scale);
+	glScissor(x * renderer->scale + subPxX, renderer->firstY * renderer->scale, totalWidth * renderer->scale, (y - renderer->firstY + 1) * renderer->scale);
 	glUseProgram(shader->program);
 	glBindVertexArray(shader->vao);
 	glActiveTexture(GL_TEXTURE0);

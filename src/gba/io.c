@@ -563,6 +563,10 @@ void GBAIOWrite(struct GBA* gba, uint32_t address, uint16_t value) {
 			STORE_16LE(value, address - GBA_REG_DEBUG_STRING, gba->debugString);
 			return;
 		}
+		if (address >= GBA_REG_OAM_SUBPIXEL && address - GBA_REG_OAM_SUBPIXEL < sizeof(gba->video.oamSubpixel)) {
+			gba->video.oamSubpixel[(address - GBA_REG_OAM_SUBPIXEL) >> 1] = value;
+			return;
+		}
 		mLOG(GBA_IO, STUB, "Stub I/O register write: %03X", address);
 		if (address >= GBA_REG_MAX) {
 			mLOG(GBA_IO, GAME_ERROR, "Write to unused I/O register: %03X", address);
@@ -576,6 +580,16 @@ void GBAIOWrite(struct GBA* gba, uint32_t address, uint16_t value) {
 void GBAIOWrite8(struct GBA* gba, uint32_t address, uint8_t value) {
 	if (address >= GBA_REG_DEBUG_STRING && address - GBA_REG_DEBUG_STRING < sizeof(gba->debugString)) {
 		gba->debugString[address - GBA_REG_DEBUG_STRING] = value;
+		return;
+	}
+	if (address >= GBA_REG_OAM_SUBPIXEL && address - GBA_REG_OAM_SUBPIXEL < sizeof(gba->video.oamSubpixel)) {
+		uint32_t off = address - GBA_REG_OAM_SUBPIXEL;
+		uint16_t cur = gba->video.oamSubpixel[off >> 1];
+		if (off & 1) {
+			gba->video.oamSubpixel[off >> 1] = (cur & 0x00FF) | ((uint16_t) value << 8);
+		} else {
+			gba->video.oamSubpixel[off >> 1] = (cur & 0xFF00) | value;
+		}
 		return;
 	}
 	if (address > GBA_SIZE_IO) {
@@ -721,6 +735,14 @@ void GBAIOWrite32(struct GBA* gba, uint32_t address, uint32_t value) {
 	default:
 		if (address >= GBA_REG_DEBUG_STRING && address - GBA_REG_DEBUG_STRING < sizeof(gba->debugString)) {
 			STORE_32LE(value, address - GBA_REG_DEBUG_STRING, gba->debugString);
+			return;
+		}
+		if (address >= GBA_REG_OAM_SUBPIXEL && address - GBA_REG_OAM_SUBPIXEL < sizeof(gba->video.oamSubpixel)) {
+			uint32_t idx = (address - GBA_REG_OAM_SUBPIXEL) >> 1;
+			gba->video.oamSubpixel[idx] = value & 0xFFFF;
+			if (idx + 1 < 128) {
+				gba->video.oamSubpixel[idx + 1] = value >> 16;
+			}
 			return;
 		}
 		GBAIOWrite(gba, address, value & 0xFFFF);

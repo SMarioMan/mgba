@@ -61,6 +61,7 @@ void GBAVideoInit(struct GBAVideo* video) {
 	video->vram = anonymousMemoryMap(GBA_SIZE_VRAM);
 	video->frameskip = 0;
 	video->renderScale = 1;
+	memset(video->oamSubpixel, 0, sizeof(video->oamSubpixel));
 	video->event.name = "GBA Video";
 	video->event.callback = NULL;
 	video->event.context = video;
@@ -87,6 +88,7 @@ void GBAVideoReset(struct GBAVideo* video) {
 
 	memset(video->palette, 0, sizeof(video->palette));
 	memset(video->oam.raw, 0, sizeof(video->oam.raw));
+	memset(video->oamSubpixel, 0, sizeof(video->oamSubpixel));
 	memset(video->vram, 0, GBA_SIZE_VRAM);
 
 	if (!video->renderer) {

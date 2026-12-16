@@ -68,12 +68,27 @@ bool GBAMkscDetectWidescreen(struct GBA* gba, const uint16_t* vram, uint16_t dis
 	if ((dispcnt & 7) > 1) {
 		return false;
 	}
-	// Require BG0..BG3 and OBJ enabled, and no transition windows active.
-	if ((dispcnt & 0x1F00) != 0x1F00 || (dispcnt & 0xE000) != 0) {
+	// Require BG0..BG3 and OBJ enabled; reject active non-fullscreen transition windows.
+	if ((dispcnt & 0x1F00) != 0x1F00 || (dispcnt & 0x8000) != 0) {
 		return false;
 	}
+	if (dispcnt & 0x2000) {
+		uint16_t win0h = gba->memory.io[GBA_REG_WIN0H >> 1];
+		uint16_t win0v = gba->memory.io[GBA_REG_WIN0V >> 1];
+		if (win0h != 0x00F0 || win0v != 0x00A0) {
+			return false;
+		}
+	}
+	if (dispcnt & 0x4000) {
+		uint16_t win1h = gba->memory.io[GBA_REG_WIN1H >> 1];
+		uint16_t win1v = gba->memory.io[GBA_REG_WIN1V >> 1];
+		if (win1h != 0x00F0 || win1v != 0x00A0) {
+			return false;
+		}
+	}
 
-	if (bg0cnt != 0x0700 && bg0cnt != 0x0600) {
+	uint16_t bg0Base = bg0cnt & 0x1F0C;
+	if (bg0Base != 0x0700 && bg0Base != 0x0600) {
 		return false;
 	}
 
@@ -84,8 +99,8 @@ bool GBAMkscDetectWidescreen(struct GBA* gba, const uint16_t* vram, uint16_t dis
 	LOAD_16LE(raceFlags, 0x361E, gba->memory.iwram);
 	uint8_t humanCount = ((const uint8_t*) gba->memory.iwram)[0x361B];
 
-	// Battle mode HUD: 2..8 players (stock 2..4 + mksc-ring 5..8).
-	if ((raceFlags & 0x0800) && humanCount >= 2 && humanCount <= 8) {
+	// Battle mode HUD: 1..8 players (1P Battle + stock 2..4 + mksc-ring 5..8).
+	if ((raceFlags & 0x0800) && humanCount >= 1 && humanCount <= 8) {
 		bool portraitFrame =
 			(map[2 * 32 + 0] & 0x3FF) == 4 &&
 			(map[2 * 32 + 1] & 0x3FF) == 5 &&
