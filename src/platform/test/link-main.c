@@ -41,8 +41,12 @@ static const char* capturePrefix;
 static uint32_t captureScene;
 static unsigned captureDelay = 60;
 static bool captureFailed;
+static const char* everyPrefix;
+static unsigned everyFrames, everyFrom;
 static unsigned ringQuantum = 256;
 static uint32_t audioState, timingState, soundTable;
+static uint32_t mapBuffer = 0x030006E0;
+static uint32_t colorLut;
 static struct { uint32_t address; uint64_t cycles; } cycleProfile[32768];
 
 struct InstructionProfile {
@@ -99,6 +103,11 @@ static void captureFrame(void* context) {
     struct Player* player = context;
     memcpy(player->completedPixels, player->pixels, player->videoWidth * player->videoHeight * sizeof(mColor));
     unsigned frame = player->core->frameCounter(player->core);
+    if (everyPrefix && everyFrames && frame >= everyFrom && !((frame - everyFrom) % everyFrames)) {
+        char path[4096];
+        if (snprintf(path, sizeof(path), "%s-f%05u-p%u.ppm", everyPrefix, frame, player->id) < (int) sizeof(path))
+            writeScreen(path, player->completedPixels, player->videoWidth, player->videoHeight);
+    }
     if (capturePrefix) {
         uint32_t scene = player->core->rawRead32(player->core, 0x03002E20, -1);
         if (scene != player->captureLastScene) {
@@ -156,7 +165,7 @@ static void captureFrame(void* context) {
                 unsigned color = ((obj[2] >> 12) + 1) * 16;
                 for (unsigned pixel = 0; pixel < 128; ++pixel) {
                     unsigned index = ((uint8_t*)gba->video.vram)[0x10000 + tile * 32 + pixel];
-                    if (index && index != color && index != 144 && index != 160) ++balloonForeignPixels;
+                    if (index && index != color && !(index >= 16 && index < 32) && !(index >= 144 && !(index & 15))) ++balloonForeignPixels;
                 }
             }
             if (tile == 0x09C && !(obj[0] & 0x2000) && (obj[2] >> 12) >= 8) {
@@ -653,12 +662,17 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--aspect")) aspectMode = value;
 		else if (!strcmp(option, "--aspect-width") && number(value, &n) && n >= GBA_VIDEO_HORIZONTAL_PIXELS && n <= GBA_VIDEO_MAX_HORIZONTAL_PIXELS) aspectWidth = n;
         else if (!strcmp(option, "--capture-prefix")) capturePrefix = value;
+        else if (!strcmp(option, "--every-prefix")) everyPrefix = value;
+        else if (!strcmp(option, "--every-frames") && number(value, &n)) everyFrames = n;
+        else if (!strcmp(option, "--every-from") && number(value, &n)) everyFrom = n;
         else if (!strcmp(option, "--capture-scene") && number(value, &n) && n >= 0x08000000 && n < 0x0A000000) captureScene = n;
         else if (!strcmp(option, "--capture-delay") && number(value, &n) && n <= 10000) captureDelay = n;
 		else if (!strcmp(option, "--video-log")) videoPath = value;
 		else if (!strcmp(option, "--progress-file")) progressPath = value;
 		else if (!strcmp(option, "--profile-file")) profilePath = value;
         else if (!strcmp(option, "--audio-prefix")) audioPrefix = value;
+        else if (!strcmp(option, "--color-lut") && number(value, &n) && n >= 0x08000000 && n < 0x0A000000) colorLut = n;
+        else if (!strcmp(option, "--map-buffer") && number(value, &n) && n >= 0x03000000 && n < 0x03008000) mapBuffer = n;
         else if (!strcmp(option, "--sound-table") && number(value, &n) && n >= 0x08000000 && n < 0x0A000000) soundTable = n;
         else if (!strcmp(option, "--profile-from") && number(value, &n) && n <= 100000) profileFrom = n;
         else if (!strcmp(option, "--timing-state") && number(value, &n) && n >= 0x02000000 && n < 0x03008000) timingState = n;
@@ -1133,12 +1147,12 @@ int main(int argc, char** argv) {
             for (unsigned row = 0; row < 4; ++row) {
                 printf("%s[", row ? "," : "");
                 for (unsigned tile = 0; tile < 4; ++tile)
-                    printf("%s%u", tile ? "," : "", core->rawRead16(core, 0x030006E0 + ((3 + row * 3 + tile / 2) * 32 + 1 + tile % 2) * 2, -1));
+                    printf("%s%u", tile ? "," : "", core->rawRead16(core, mapBuffer + ((3 + row * 3 + tile / 2) * 32 + 1 + tile % 2) * 2, -1));
                 printf("]");
             }
             printf("],\"minimapTiles\":[");
             for (unsigned tile = 0; tile < 64; ++tile)
-                printf("%s%u", tile ? "," : "", core->rawRead16(core, 0x030006E0 + ((12 + tile / 8) * 32 + 22 + tile % 8) * 2, -1));
+                printf("%s%u", tile ? "," : "", core->rawRead16(core, mapBuffer + ((12 + tile / 8) * 32 + 22 + tile % 8) * 2, -1));
             unsigned balloons[8] = {0};
             struct GBA* gba = core->board;
             for (unsigned object = 0; object < 128; ++object) {
@@ -1171,24 +1185,34 @@ int main(int argc, char** argv) {
                 for (unsigned j = 0; j < 128; ++j) {
                     uint16_t* obj = gba->video.oam.raw + j * 4;
                     unsigned tile = obj[2] & 1023;
-                    if ((obj[0] & 0x300) || (obj[0] >> 14) || (obj[1] >> 14) != 1 ||
-                        (obj[2] >> 12) != 15 || tile < 0x3E0 || (tile & 3)) continue;
+                    unsigned size = obj[1] >> 14;
+                    if ((obj[0] & 0x300) || (obj[0] >> 14) || size > 1 ||
+                        (obj[2] >> 12) != 15 || tile < 0x3E0 || (size == 1 && (tile & 3))) continue;
                     int x = obj[1] & 511, y = obj[0] & 255;
                     if (x >= 256) x -= 512;
                     if (y >= 128) y -= 256;
-                    printf("%s[%u,%d,%d]", firstMapMarker ? "" : ",", (tile - 0x3E0) / 4, x + 7, y + 13);
+                    /* 8x8 colored dots (tile 0x3E0+id, centred) or legacy
+                     * 16x16 numbered markers (tile 0x3E0+id*4). */
+                    if (size == 0)
+                        printf("%s[%u,%d,%d]", firstMapMarker ? "" : ",", tile - 0x3E0, x + 4, y + 4);
+                    else
+                        printf("%s[%u,%d,%d]", firstMapMarker ? "" : ",", (tile - 0x3E0) / 4, x + 7, y + 13);
                     firstMapMarker = false;
                 }
             }
             printf("],\"kartPalettesMatch\":[");
             for (unsigned j = 0; j < 8; ++j) {
-                bool matches = true;
+                bool matches = true, mapped = colorLut != 0;
                 /* Matching AMKE's OBJ palette buffer; ignore the transparent
-                 * zero entry, now shared by the 8-bpp indicator sprites. */
-                for (unsigned entry = 1; entry < 16; ++entry)
-                    if (core->rawRead16(core, 0x030004D8 + (8 + j) * 32 + entry * 2, -1) !=
-                        core->rawRead16(core, 0x05000200 + (8 + j) * 32 + entry * 2, -1)) matches = false;
-                printf("%s%s", j ? "," : "", matches ? "true" : "false");
+                 * zero entry, now shared by the 8-bpp indicator sprites.
+                 * Colour profiles (GBP/DS) store LUT[buffer] in PRAM. */
+                for (unsigned entry = 1; entry < 16; ++entry) {
+                    uint16_t source = core->rawRead16(core, 0x030004D8 + (8 + j) * 32 + entry * 2, -1);
+                    uint16_t shown = core->rawRead16(core, 0x05000200 + (8 + j) * 32 + entry * 2, -1);
+                    if (source != shown) matches = false;
+                    if (colorLut && core->rawRead16(core, colorLut + (source & 0x7FFF) * 2, -1) != shown) mapped = false;
+                }
+                printf("%s%s", j ? "," : "", matches || mapped ? "true" : "false");
             }
             printf("]}}");
 			uint32_t menu = core->busRead32(core, 0x0203EBE8);
