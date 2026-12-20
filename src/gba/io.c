@@ -818,13 +818,13 @@ uint16_t GBAIORead(struct GBA* gba, uint32_t address) {
 				}
 			}
 			bool allowOpposingDirections = gba->allowOpposingDirections;
+			uint16_t input = gba->keysActive;
 			if (gba->keyCallback) {
-				gba->keysActive = gba->keyCallback->readKeys(gba->keyCallback);
+				input = gba->keyCallback->readKeys(gba->keyCallback);
 				if (!allowOpposingDirections) {
 					allowOpposingDirections = gba->keyCallback->requireOpposingDirections;
 				}
 			}
-			uint16_t input = gba->keysActive;
 			if (!allowOpposingDirections) {
 				unsigned rl = input & 0x030;
 				unsigned ud = input & 0x0C0;
