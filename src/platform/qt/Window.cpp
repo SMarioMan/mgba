@@ -1317,15 +1317,16 @@ void Window::updateTitle(float fps) {
 			}
 		}
 	}
+	QString titlePrefix = GBAApp::app()->multiplayer()->ringTopology()
+		? QString("%1 - P%2").arg(projectName).arg(m_playerId + 1, 2, 10, QLatin1Char('0'))
+		: QString(projectName);
 	if (title.isNull()) {
-		setWindowTitle(tr("%1 - %2").arg(projectName).arg(projectVersion));
+		setWindowTitle(tr("%1 - %2").arg(titlePrefix).arg(projectVersion));
 	} else if (fps < 0) {
-		setWindowTitle(tr("%1 - %2 - %3").arg(projectName).arg(title).arg(projectVersion));
+		setWindowTitle(tr("%1 - %2 - %3").arg(titlePrefix).arg(title).arg(projectVersion));
 	} else {
-		setWindowTitle(tr("%1 - %2 (%3 fps) - %4").arg(projectName).arg(title).arg(fps).arg(projectVersion));
+		setWindowTitle(tr("%1 - %2 (%3 fps) - %4").arg(titlePrefix).arg(title).arg(fps).arg(projectVersion));
 	}
-	if (GBAApp::app()->multiplayer()->ringTopology())
-		setWindowTitle(windowTitle() + QString(" - P%1").arg(m_playerId + 1));
 }
 
 void Window::openStateWindow(LoadSave ls) {

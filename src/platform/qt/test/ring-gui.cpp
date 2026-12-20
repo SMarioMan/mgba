@@ -18,6 +18,7 @@
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/sio/ring.h>
 #include <mgba/feature/thread-proxy.h>
+#include <mgba/core/version.h>
 #include <mgba-util/vfs.h>
 #include <QAction>
 #include <QComboBox>
@@ -497,7 +498,7 @@ private slots:
             if (qEnvironmentVariableIntValue("MGBA_RING_GUI_DISPLAY") == 1)
                 QVERIFY2(window->findChild<DisplayGL*>(), "Requested OpenGL display was not created");
 #endif
-            QTRY_VERIFY2_WITH_TIMEOUT(window->windowTitle().endsWith(QString(" - P%1").arg(i+1)), qPrintable(window->windowTitle()), 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(window->windowTitle().startsWith(QString("%1 - P%2").arg(projectName).arg(i+1, 2, 10, QLatin1Char('0'))), qPrintable(window->windowTitle()), 10000);
             QVERIFY(!window->menuBar()->isVisible());
             inputs[i].controller = controller.get();
             inputs[i].measureSpeed = true;
