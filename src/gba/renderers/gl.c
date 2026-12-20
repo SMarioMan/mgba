@@ -1915,7 +1915,7 @@ void GBAVideoGLRendererDrawSprite(struct GBAVideoGLRenderer* renderer, struct GB
 	const GLuint* uniforms = shader->uniforms;
 	glBindFramebuffer(GL_FRAMEBUFFER, renderer->fbo[GBA_GL_FBO_OBJ]);
 	glViewport(x * renderer->scale + subPxX, spriteY * renderer->scale + subPxY, totalWidth * renderer->scale, totalHeight * renderer->scale);
-	glScissor(x * renderer->scale + subPxX, renderer->firstY * renderer->scale, totalWidth * renderer->scale, (y - renderer->firstY + 1) * renderer->scale);
+	glScissor(x * renderer->scale + subPxX, renderer->firstY * renderer->scale + subPxY, totalWidth * renderer->scale, (y - renderer->firstY + 1) * renderer->scale);
 	glUseProgram(shader->program);
 	glBindVertexArray(shader->vao);
 	glActiveTexture(GL_TEXTURE0);
