@@ -18,6 +18,54 @@ static void _updateInputs(struct GBASIORing* ring) {
 	}
 }
 
+static uint32_t _faultRand(struct GBASIORing* ring) {
+	uint32_t x = ring->faultState ? ring->faultState : 0x6D2B79F5u;
+	x ^= x << 13;
+	x ^= x >> 17;
+	x ^= x << 5;
+	ring->faultState = x;
+	return x;
+}
+
+static uint32_t _injectFault(struct GBASIORing* ring, unsigned slot, uint32_t word, enum GBASIOMode mode) {
+	if (mode != GBA_SIO_NORMAL_32) {
+		return word;
+	}
+	if (ring->faultSlot >= 0 && (unsigned) ring->faultSlot != slot) {
+		return word;
+	}
+	if (ring->ffBurstLeft[slot]) {
+		--ring->ffBurstLeft[slot];
+		++ring->faultFfs;
+		return UINT32_MAX;
+	}
+	if (ring->ffProbPpm && (_faultRand(ring) % 1000000u) < ring->ffProbPpm) {
+		ring->ffBurstLeft[slot] = ring->ffBurstLen > 1 ? ring->ffBurstLen - 1 : 0;
+		++ring->faultFfs;
+		return UINT32_MAX;
+	}
+	if (word && word != UINT32_MAX) {
+		if (ring->dropProbPpm && (_faultRand(ring) % 1000000u) < ring->dropProbPpm) {
+			++ring->faultDrops;
+			return 0;
+		}
+		if (ring->slipProbPpm && (_faultRand(ring) % 1000000u) < ring->slipProbPpm) {
+			unsigned k = ring->slipBits ? ring->slipBits : 1;
+			if (k > 1) {
+				k = 1 + (_faultRand(ring) % k);
+			}
+			++ring->faultSlips;
+			return word >> k;
+		}
+		if (ring->crcFlipProbPpm && (_faultRand(ring) % 1000000u) < ring->crcFlipProbPpm) {
+			unsigned bit = _faultRand(ring) & 31u;
+			++ring->faultFlips;
+			return word ^ (1u << bit);
+		}
+	}
+	return word;
+}
+
 static void _finish(struct mTiming* timing, void* context, uint32_t late) {
 	UNUSED(timing);
 	struct GBASIORingDriver* p = context;
@@ -110,7 +158,11 @@ static uint16_t _ring_write(struct GBASIODriver* d, uint16_t value) {
 			continue;
 		}
 		struct GBASIORingDriver* receiver = ring->players[i];
-		receiver->incoming = (ring->openInputs & (1U << i)) ? UINT32_MAX : outgoing[(i + ring->count - 1) % ring->count];
+		uint32_t incoming = (ring->openInputs & (1U << i)) ? UINT32_MAX : outgoing[(i + ring->count - 1) % ring->count];
+		if (ring->slipProbPpm || ring->crcFlipProbPpm || ring->ffProbPpm || ring->dropProbPpm) {
+			incoming = _injectFault(ring, i, incoming, d->p->mode);
+		}
+		receiver->incoming = incoming;
 		receiver->transferMode = d->p->mode;
 		receiver->active = true;
 		++ring->pending;
@@ -154,6 +206,7 @@ static void _mode(struct GBASIODriver* d, enum GBASIOMode mode) {
 
 void GBASIORingInit(struct GBASIORing* ring) {
 	memset(ring, 0, sizeof(*ring));
+	ring->faultSlot = -1;
 }
 
 bool GBASIORingAttach(struct GBASIORing* ring, struct GBASIORingDriver* p) {

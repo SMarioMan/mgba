@@ -35,6 +35,20 @@ struct GBASIORing {
     bool captureMisses;
     unsigned missSampleCount;
     struct GBASIORingMiss missSamples[GBA_RING_MISS_SAMPLES];
+    /* Opt-in fault injection for real-hardware cable stress testing (0 = off). */
+    uint32_t faultState;
+    int faultSlot; /* -1 = all receivers, otherwise 0..15 */
+    uint32_t slipProbPpm;
+    unsigned slipBits;
+    uint32_t crcFlipProbPpm;
+    uint32_t ffProbPpm;
+    unsigned ffBurstLen;
+    unsigned ffBurstLeft[GBA_RING_MAX_PLAYERS];
+    uint32_t dropProbPpm;
+    uint64_t faultSlips;
+    uint64_t faultFlips;
+    uint64_t faultFfs;
+    uint64_t faultDrops;
 };
 
 struct GBASIORingDriver {

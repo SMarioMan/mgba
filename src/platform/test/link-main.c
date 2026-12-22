@@ -640,6 +640,9 @@ int main(int argc, char** argv) {
 	unsigned cartlessFrom = UINT_MAX;
 	unsigned switchTopologyFrame = UINT_MAX;
 	bool topologySwitched = false;
+	uint32_t faultSeed = 0x6D2B79F5u, slipProbPpm = 0, crcFlipProbPpm = 0, ffProbPpm = 0, dropProbPpm = 0;
+	int faultSlot = -1;
+	unsigned slipBits = 1, ffBurstLen = 1;
 	unsigned aspectWidth = 0;
     bool threadedVideo = false;
 	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
@@ -713,6 +716,14 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--save-file")) saveFile = value;
 		else if (!strcmp(option, "--cartless-from") && number(value, &n) && n < GBA_RING_MAX_PLAYERS) cartlessFrom = n;
 		else if (!strcmp(option, "--switch-topology-at") && number(value, &n) && n < UINT_MAX) switchTopologyFrame = n;
+		else if (!strcmp(option, "--ring-fault-seed") && number(value, &n) && n <= UINT32_MAX) faultSeed = n;
+		else if (!strcmp(option, "--ring-fault-slot") && number(value, &n) && n < GBA_RING_MAX_PLAYERS) faultSlot = (int) n;
+		else if (!strcmp(option, "--ring-slip-prob") && number(value, &n) && n <= 1000000) slipProbPpm = n;
+		else if (!strcmp(option, "--ring-slip-bits") && number(value, &n) && n >= 1 && n <= 8) slipBits = n;
+		else if (!strcmp(option, "--ring-crc-flip-prob") && number(value, &n) && n <= 1000000) crcFlipProbPpm = n;
+		else if (!strcmp(option, "--ring-ff-prob") && number(value, &n) && n <= 1000000) ffProbPpm = n;
+		else if (!strcmp(option, "--ring-ff-burst") && number(value, &n) && n >= 1 && n <= 64) ffBurstLen = n;
+		else if (!strcmp(option, "--ring-drop-prob") && number(value, &n) && n <= 1000000) dropProbPpm = n;
 		else { fprintf(stderr, "Invalid option: %s %s\n", option, value); return 2; }
 	}
 	if ((capturePrefix && !captureScene) || (!capturePrefix && captureScene) || !rom || (!hle && !bios) || (hle && bios) || players < 1U || players > (ringMode ? GBA_RING_MAX_PLAYERS : 4U) || !frames || expectHost >= players || tracePlayer >= players || (traceStopFrame != UINT_MAX && !tracePath) || (traceFromFrame && (!tracePath || !traceAddress || traceFromFrame > frames || traceFromFrame > traceStopFrame)) || (dumpAddress > UINT32_MAX - dumpWords * 4) || (untilWatch && (!watch || !untilScene)) || (untilScene && !barrierState) || (settleFrames && !untilScene) || (barrierState && !ringMode) || (missedFromFrame != UINT_MAX && (!ringMode || missedFromFrame > frames)) || (expectPoc && !ringMode) || (breakFrame != UINT_MAX && (!ringMode || restoreFrame <= breakFrame))) {
@@ -761,6 +772,14 @@ int main(int argc, char** argv) {
 	struct GBASIORing ring;
 	GBASIOLockstepCoordinatorInit(&stock);
 	GBASIORingInit(&ring);
+	ring.faultState = faultSeed;
+	ring.faultSlot = faultSlot;
+	ring.slipProbPpm = slipProbPpm;
+	ring.slipBits = slipBits;
+	ring.crcFlipProbPpm = crcFlipProbPpm;
+	ring.ffProbPpm = ffProbPpm;
+	ring.ffBurstLen = ffBurstLen;
+	ring.dropProbPpm = dropProbPpm;
 	unsigned initialized = 0;
 	int result = 1;
 #ifdef ENABLE_DEBUGGERS
@@ -1065,7 +1084,7 @@ int main(int argc, char** argv) {
 		fclose(profile);
 	}
 	result = captureFailed || snapshotFailed || (untilScene && !allSceneMatch) ? 1 : 0;
-	printf("{\"bios\":\"%s\",\"topology\":\"%s\",\"profileScheduling\":\"%s\",\"players\":%u,\"frames\":%u,\"steps\":%llu,\"transfers\":%llu,\"missedReceivers\":%llu,\"collisions\":%llu,\"nodes\":[", hle ? "hle" : "real", ringMode ? "ring" : "stock", profilePath ? "quantum" : "none", players, frames, (unsigned long long) steps, (unsigned long long) ring.transfers, (unsigned long long) ring.missedReceivers, (unsigned long long) ring.collisions);
+	printf("{\"bios\":\"%s\",\"topology\":\"%s\",\"profileScheduling\":\"%s\",\"players\":%u,\"frames\":%u,\"steps\":%llu,\"transfers\":%llu,\"missedReceivers\":%llu,\"collisions\":%llu,\"faults\":{\"slips\":%llu,\"flips\":%llu,\"ffs\":%llu,\"drops\":%llu},\"nodes\":[", hle ? "hle" : "real", ringMode ? "ring" : "stock", profilePath ? "quantum" : "none", players, frames, (unsigned long long) steps, (unsigned long long) ring.transfers, (unsigned long long) ring.missedReceivers, (unsigned long long) ring.collisions, (unsigned long long) ring.faultSlips, (unsigned long long) ring.faultFlips, (unsigned long long) ring.faultFfs, (unsigned long long) ring.faultDrops);
 	for (unsigned i = 0; i < players; ++i) {
 		struct mCore* core = p[i].core;
 		int32_t pc = 0;
