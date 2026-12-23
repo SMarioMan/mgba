@@ -642,7 +642,7 @@ int main(int argc, char** argv) {
 	bool topologySwitched = false;
 	uint32_t faultSeed = 0x6D2B79F5u, slipProbPpm = 0, crcFlipProbPpm = 0, ffProbPpm = 0, dropProbPpm = 0;
 	int faultSlot = -1;
-	unsigned slipBits = 1, ffBurstLen = 1;
+	unsigned slipBits = 1, ffBurstLen = 1, slipSticky = 0;
 	unsigned aspectWidth = 0;
     bool threadedVideo = false;
 	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
@@ -719,11 +719,12 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--ring-fault-seed") && number(value, &n) && n <= UINT32_MAX) faultSeed = n;
 		else if (!strcmp(option, "--ring-fault-slot") && number(value, &n) && n < GBA_RING_MAX_PLAYERS) faultSlot = (int) n;
 		else if (!strcmp(option, "--ring-slip-prob") && number(value, &n) && n <= 1000000) slipProbPpm = n;
-		else if (!strcmp(option, "--ring-slip-bits") && number(value, &n) && n >= 1 && n <= 8) slipBits = n;
+		else if (!strcmp(option, "--ring-slip-bits") && number(value, &n) && n >= 1 && n <= 15) slipBits = n;
 		else if (!strcmp(option, "--ring-crc-flip-prob") && number(value, &n) && n <= 1000000) crcFlipProbPpm = n;
 		else if (!strcmp(option, "--ring-ff-prob") && number(value, &n) && n <= 1000000) ffProbPpm = n;
 		else if (!strcmp(option, "--ring-ff-burst") && number(value, &n) && n >= 1 && n <= 64) ffBurstLen = n;
 		else if (!strcmp(option, "--ring-drop-prob") && number(value, &n) && n <= 1000000) dropProbPpm = n;
+		else if (!strcmp(option, "--ring-slip-sticky") && number(value, &n) && n <= 1) slipSticky = n;
 		else { fprintf(stderr, "Invalid option: %s %s\n", option, value); return 2; }
 	}
 	if ((capturePrefix && !captureScene) || (!capturePrefix && captureScene) || !rom || (!hle && !bios) || (hle && bios) || players < 1U || players > (ringMode ? GBA_RING_MAX_PLAYERS : 4U) || !frames || expectHost >= players || tracePlayer >= players || (traceStopFrame != UINT_MAX && !tracePath) || (traceFromFrame && (!tracePath || !traceAddress || traceFromFrame > frames || traceFromFrame > traceStopFrame)) || (dumpAddress > UINT32_MAX - dumpWords * 4) || (untilWatch && (!watch || !untilScene)) || (untilScene && !barrierState) || (settleFrames && !untilScene) || (barrierState && !ringMode) || (missedFromFrame != UINT_MAX && (!ringMode || missedFromFrame > frames)) || (expectPoc && !ringMode) || (breakFrame != UINT_MAX && (!ringMode || restoreFrame <= breakFrame))) {
@@ -776,6 +777,7 @@ int main(int argc, char** argv) {
 	ring.faultSlot = faultSlot;
 	ring.slipProbPpm = slipProbPpm;
 	ring.slipBits = slipBits;
+	ring.slipSticky = slipSticky;
 	ring.crcFlipProbPpm = crcFlipProbPpm;
 	ring.ffProbPpm = ffProbPpm;
 	ring.ffBurstLen = ffBurstLen;

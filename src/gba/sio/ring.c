@@ -49,10 +49,17 @@ static uint32_t _injectFault(struct GBASIORing* ring, unsigned slot, uint32_t wo
 			++ring->faultDrops;
 			return 0;
 		}
+		if (ring->slipSticky && ring->stickyShift[slot]) {
+			++ring->faultSlips;
+			return word >> ring->stickyShift[slot];
+		}
 		if (ring->slipProbPpm && (_faultRand(ring) % 1000000u) < ring->slipProbPpm) {
 			unsigned k = ring->slipBits ? ring->slipBits : 1;
-			if (k > 1) {
+			if (k > 1 && !ring->slipSticky) {
 				k = 1 + (_faultRand(ring) % k);
+			}
+			if (ring->slipSticky) {
+				ring->stickyShift[slot] = k;
 			}
 			++ring->faultSlips;
 			return word >> k;
@@ -155,11 +162,14 @@ static uint16_t _ring_write(struct GBASIODriver* d, uint16_t value) {
 	++ring->transfers;
 	for (unsigned i = 0; i < ring->count; ++i) {
 		if (!receiving[i]) {
+			if (ring->slipSticky && ring->stickyShift[i]) {
+				ring->stickyShift[i] = 0;
+			}
 			continue;
 		}
 		struct GBASIORingDriver* receiver = ring->players[i];
 		uint32_t incoming = (ring->openInputs & (1U << i)) ? UINT32_MAX : outgoing[(i + ring->count - 1) % ring->count];
-		if (ring->slipProbPpm || ring->crcFlipProbPpm || ring->ffProbPpm || ring->dropProbPpm) {
+		if (ring->slipProbPpm || ring->crcFlipProbPpm || ring->ffProbPpm || ring->dropProbPpm || ring->slipSticky) {
 			incoming = _injectFault(ring, i, incoming, d->p->mode);
 		}
 		receiver->incoming = incoming;

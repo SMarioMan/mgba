@@ -40,6 +40,8 @@ struct GBASIORing {
     int faultSlot; /* -1 = all receivers, otherwise 0..15 */
     uint32_t slipProbPpm;
     unsigned slipBits;
+    unsigned slipSticky;
+    unsigned stickyShift[GBA_RING_MAX_PLAYERS];
     uint32_t crcFlipProbPpm;
     uint32_t ffProbPpm;
     unsigned ffBurstLen;
