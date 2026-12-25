@@ -51,6 +51,14 @@ struct GBASIORing {
     uint64_t faultFlips;
     uint64_t faultFfs;
     uint64_t faultDrops;
+    /* Host-only GPIO SC bit-bang master clocking into Normal-32 peers. */
+    bool gpioClkActive;
+    bool gpioPrevSc;
+    bool gpioPrevSo;
+    unsigned gpioBits;
+    uint32_t gpioShiftIn[GBA_RING_MAX_PLAYERS];
+    uint32_t gpioShiftOut[GBA_RING_MAX_PLAYERS];
+    bool gpioArmed[GBA_RING_MAX_PLAYERS];
 };
 
 struct GBASIORingDriver {
@@ -64,6 +72,18 @@ struct GBASIORingDriver {
 	enum GBASIOMode transferMode;
 	bool idleSo;
 	bool active;
+	/* Point-to-point hardware UART ring state (clockless SO->SI). */
+	struct mTimingEvent uartTxEvent;
+	uint8_t uartTxByte;
+	bool uartTxBusy;
+	uint8_t uartTxBuf[4];
+	uint8_t uartTxHead;
+	uint8_t uartTxTail;
+	uint8_t uartTxCount;
+	uint8_t uartRxBuf[4];
+	uint8_t uartRxHead;
+	uint8_t uartRxTail;
+	uint8_t uartRxCount;
 };
 
 void GBASIORingInit(struct GBASIORing*);

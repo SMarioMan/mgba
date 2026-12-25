@@ -977,7 +977,12 @@ uint16_t GBAIORead(struct GBA* gba, uint32_t address) {
 	case GBA_REG_SIOMULTI1:
 	case GBA_REG_SIOMULTI2:
 	case GBA_REG_SIOMULTI3:
+		break;
 	case GBA_REG_SIOMLT_SEND:
+		if (gba->sio.mode == GBA_SIO_UART && gba->sio.driver && gba->sio.driver->readUART) {
+			return gba->sio.driver->readUART(gba->sio.driver);
+		}
+		break;
 	case GBA_REG_JOYCNT:
 	case GBA_REG_JOY_TRANS_LO:
 	case GBA_REG_JOY_TRANS_HI:

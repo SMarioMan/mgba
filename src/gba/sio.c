@@ -326,6 +326,10 @@ uint16_t GBASIOWriteRegister(struct GBASIO* sio, uint32_t address, uint16_t valu
 		switch (address) {
 		case GBA_REG_SIODATA8:
 			mLOG(GBA_SIO, DEBUG, "UART write: SIODATA8 <- %04X", value);
+			if (sio->driver && sio->driver->writeUART) {
+				sio->driver->writeUART(sio->driver, value & 0xFF);
+				return sio->p->memory.io[address >> 1];
+			}
 			break;
 		case GBA_REG_JOYCNT:
 			mLOG(GBA_SIO, DEBUG, "UART write: JOYCNT (?) <- %04X", value);
