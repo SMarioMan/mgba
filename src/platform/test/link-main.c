@@ -638,6 +638,8 @@ int main(int argc, char** argv) {
 	const char* aspectMode = NULL;
 	const char* saveType = NULL;
 	const char* saveFile = NULL;
+	const char* playerRoms[GBA_RING_MAX_PLAYERS] = { NULL };
+	const char* playerSaves[GBA_RING_MAX_PLAYERS] = { NULL };
 	unsigned cartlessFrom = UINT_MAX;
 	unsigned switchTopologyFrame = UINT_MAX;
 	bool topologySwitched = false;
@@ -715,6 +717,20 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--restore-frame") && number(value, &n) && n < UINT_MAX) restoreFrame = n;
 		else if (!strcmp(option, "--save-type")) saveType = value;
 		else if (!strcmp(option, "--save-file")) saveFile = value;
+		else if (!strcmp(option, "--rom-p2")) playerRoms[1] = value;
+		else if (!strcmp(option, "--save-p2")) playerSaves[1] = value;
+		else if (!strcmp(option, "--player-rom") || !strcmp(option, "--player-save")) {
+			const char* colon = strchr(value, ':');
+			if (!colon || colon == value || !colon[1]) { fprintf(stderr, "Invalid %s: %s\n", option, value); return 2; }
+			char idxBuf[8];
+			size_t idxLen = (size_t)(colon - value);
+			if (idxLen >= sizeof(idxBuf)) { fprintf(stderr, "Invalid player index in %s\n", option); return 2; }
+			memcpy(idxBuf, value, idxLen);
+			idxBuf[idxLen] = '\0';
+			if (!number(idxBuf, &n) || n >= GBA_RING_MAX_PLAYERS) { fprintf(stderr, "Invalid player index in %s\n", option); return 2; }
+			if (!strcmp(option, "--player-rom")) playerRoms[n] = colon + 1;
+			else playerSaves[n] = colon + 1;
+		}
 		else if (!strcmp(option, "--cartless-from") && number(value, &n) && n < GBA_RING_MAX_PLAYERS) cartlessFrom = n;
 		else if (!strcmp(option, "--switch-topology-at") && number(value, &n) && n < UINT_MAX) switchTopologyFrame = n;
 		else if (!strcmp(option, "--ring-fault-seed") && number(value, &n) && n <= UINT32_MAX) faultSeed = n;
@@ -862,14 +878,16 @@ int main(int argc, char** argv) {
 			}
 		}
 		if (i < cartlessFrom) {
-			if (!mCoreLoadFile(core, rom)) { fprintf(stderr, "ROM load failed\n"); goto done; }
+			const char* romForPlayer = playerRoms[i] ? playerRoms[i] : rom;
+			if (!mCoreLoadFile(core, romForPlayer)) { fprintf(stderr, "ROM load failed: %s\n", romForPlayer); goto done; }
 		}
 		struct GBA* gba = core->board;
-		if (saveFile && i == 0) {
-			struct VFile* sf = VFileOpen(saveFile, O_RDWR | O_CREAT);
+		const char* saveForPlayer = playerSaves[i] ? playerSaves[i] : (i == 0 ? saveFile : NULL);
+		if (saveForPlayer) {
+			struct VFile* sf = VFileOpen(saveForPlayer, O_RDWR | O_CREAT);
 			if (!sf || !core->loadSave(core, sf)) {
 				if (sf) sf->close(sf);
-				fprintf(stderr, "Save load failed: %s\n", saveFile); goto done;
+				fprintf(stderr, "Save load failed: %s\n", saveForPlayer); goto done;
 			}
 		}
 		if (saveType) {
