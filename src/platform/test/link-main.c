@@ -32,6 +32,7 @@ struct Player {
     uint32_t captureLastScene;
     unsigned captureStartFrame;
     bool captureTaken;
+    uint64_t phaseOffset;
 };
 
 static FILE* videoLog;
@@ -642,7 +643,7 @@ int main(int argc, char** argv) {
 	bool topologySwitched = false;
 	uint32_t faultSeed = 0x6D2B79F5u, slipProbPpm = 0, crcFlipProbPpm = 0, ffProbPpm = 0, dropProbPpm = 0;
 	int faultSlot = -1;
-	unsigned slipBits = 1, ffBurstLen = 1, slipSticky = 0;
+	unsigned slipBits = 1, ffBurstLen = 1, slipSticky = 0, ringPhaseSkew = 0;
 	unsigned aspectWidth = 0;
     bool threadedVideo = false;
 	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
@@ -725,6 +726,7 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--ring-ff-burst") && number(value, &n) && n >= 1 && n <= 64) ffBurstLen = n;
 		else if (!strcmp(option, "--ring-drop-prob") && number(value, &n) && n <= 1000000) dropProbPpm = n;
 		else if (!strcmp(option, "--ring-slip-sticky") && number(value, &n) && n <= 1) slipSticky = n;
+		else if (!strcmp(option, "--ring-phase-skew") && number(value, &n) && n <= 280896) ringPhaseSkew = n;
 		else { fprintf(stderr, "Invalid option: %s %s\n", option, value); return 2; }
 	}
 	if ((capturePrefix && !captureScene) || (!capturePrefix && captureScene) || !rom || (!hle && !bios) || (hle && bios) || players < 1U || players > (ringMode ? GBA_RING_MAX_PLAYERS : 4U) || !frames || expectHost >= players || tracePlayer >= players || (traceStopFrame != UINT_MAX && !tracePath) || (traceFromFrame && (!tracePath || !traceAddress || traceFromFrame > frames || traceFromFrame > traceStopFrame)) || (dumpAddress > UINT32_MAX - dumpWords * 4) || (untilWatch && (!watch || !untilScene)) || (untilScene && !barrierState) || (settleFrames && !untilScene) || (barrierState && !ringMode) || (missedFromFrame != UINT_MAX && (!ringMode || missedFromFrame > frames)) || (expectPoc && !ringMode) || (breakFrame != UINT_MAX && (!ringMode || restoreFrame <= breakFrame))) {
@@ -892,6 +894,15 @@ int main(int argc, char** argv) {
 		if (ringMode) {
 			p[i].quantum = (struct mTimingEvent) { .context = &p[i], .callback = yieldRingCore, .name = "Ring runner scheduling quantum", .priority = 0xFF };
 			mTimingSchedule(core->timing, &p[i].quantum, ringQuantum);
+			if (ringPhaseSkew && i > 0) {
+				p[i].phaseOffset = (uint64_t)i * ringPhaseSkew;
+				p[i].ring.timeOffset = -(int64_t)p[i].phaseOffset;
+				while (mTimingGlobalTime(core->timing) < p[i].phaseOffset) {
+					core->runLoop(core);
+				}
+				p[i].phaseOffset = mTimingGlobalTime(core->timing);
+				p[i].ring.timeOffset = -(int64_t)p[i].phaseOffset;
+			}
 		}
 	}
 
@@ -907,6 +918,7 @@ int main(int argc, char** argv) {
 	uint64_t stagnantSteps = 0;
 	uint32_t barrierRound = 0;
 	int barrierOwner = -1;
+	bool barrierCommitDone = false;
 	bool frozen[GBA_RING_MAX_PLAYERS] = { false };
 	for (;;) {
         if (emulationErrors) {
@@ -987,9 +999,10 @@ int main(int argc, char** argv) {
 			for (unsigned i = 0; i < players; ++i) {
 				uint32_t round = p[i].core->busRead32(p[i].core, barrierState + 80);
 				if (round > barrierRound) barrierRound = round;
-				if (p[i].core->busRead8(p[i].core, barrierState + 110)) barrierOwner = i;
+				if (p[i].core->busRead8(p[i].core, barrierState + 110)) barrierOwner = (int)i;
 			}
 			barrierRound += 2;
+			if (ringQuantum > 32) ringQuantum = 32;
 		}
 		if (minFrame != lastMinFrame) {
 			lastMinFrame = minFrame;
@@ -1008,21 +1021,30 @@ int main(int argc, char** argv) {
 			}
 			goto done;
 		}
+		if (barrierRound && !barrierCommitDone) {
+			if (barrierOwner < 0) {
+				barrierCommitDone = true;
+			} else {
+				struct mCore* oc = p[barrierOwner].core;
+				uint32_t oround = oc->busRead32(oc, barrierState + 80);
+				uint8_t oseq = oc->busRead8(oc, barrierState + 108);
+				if (oround >= barrierRound && oseq != ((barrierRound - 1) & 3))
+					barrierCommitDone = true;
+			}
+		}
 		for (unsigned i = 0; i < players; ++i) {
 			struct mCore* core = p[i].core;
 			unsigned frame = core->frameCounter(core);
-			if (barrierRound && core->busRead32(core, barrierState + 80) == barrierRound) {
+			if (barrierCommitDone && core->busRead32(core, barrierState + 80) == barrierRound) {
 				bool nextInput = core->busRead8(core, barrierState + 113) &&
 				                 !core->busRead8(core, barrierState + 112) &&
 				                 !core->busRead8(core, barrierState + 119);
 				if (!barrierBeforeInput) frozen[i] |= nextInput;
-				else if ((int)i == barrierOwner) frozen[i] |= core->busRead8(core, barrierState + 144);
-				else if (barrierOwner >= 0 && frozen[barrierOwner])
-					frozen[i] |= core->busRead8(core, barrierState + 144) || nextInput;
+				else frozen[i] |= core->busRead8(core, barrierState + 144);
 			}
 			if (barrierState ? !frozen[i] : frame < frames) complete = false;
 			if (p[i].asleep || frozen[i]) continue;
-			uint64_t now = mTimingGlobalTime(core->timing);
+			uint64_t now = mTimingGlobalTime(core->timing) - p[i].phaseOffset;
 			if (now < earliest) { earliest = now; selected = i; }
 		}
 		if (complete) break;
