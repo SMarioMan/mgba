@@ -256,29 +256,7 @@ static const struct GBAVideoGLUniform _uniformsMode2[] = {
 };
 
 static const char* const _interpolate =
-	"vec2 interpolate(ivec2 arr[4], float x) {\n"
-	"	float x1m = 1. - x;\n"
-	"	return x1m * x1m * x1m * vec2(arr[0]) +"
-		" 3. * x1m * x1m * x   * vec2(arr[1]) +"
-		" 3. * x1m * x   * x   * vec2(arr[2]) +"
-		"      x   * x   * x   * vec2(arr[3]);\n"
-	"}\n"
-
-	"void loadAffine(int y, out ivec2 mat[4], out ivec2 aff[4]) {\n"
-	"	int start = max(range.x, y - 3);\n"
-	"	mat[0] = transform[start + 0].xy;\n"
-	"	aff[0] = transform[start + 0].zw;\n"
-	"	mat[1] = transform[start + 1].xy;\n"
-	"	aff[1] = transform[start + 1].zw;\n"
-	"	mat[2] = transform[start + 2].xy;\n"
-	"	aff[2] = transform[start + 2].zw;\n"
-	"	mat[3] = transform[start + 3].xy;\n"
-	"	aff[3] = transform[start + 3].zw;\n"
-	"}\n"
-
 	"ivec2 affineInterpolate() {\n"
-	"	ivec2 mat[4];\n"
-	"	ivec2 offset[4];\n"
 	"	vec2 incoord = texCoord;\n"
 	"	incoord.x -= float(wsExtraLeft);\n"
 	"	if (mosaic.x > 1) {\n"
@@ -287,16 +265,12 @@ static const char* const _interpolate =
 	"	if (mosaic.y > 1) {\n"
 	"		incoord.y = float(MOSAIC(incoord.y, mosaic.y));\n"
 	"	}\n"
-	"	loadAffine(int(incoord.y), mat, offset);\n"
-	"	float y = fract(incoord.y);\n"
-	"	float start = 2. / 3.;\n"
-	"	if (int(incoord.y) - range.x < 4) {\n"
-	"		y = incoord.y - float(range.x);\n"
-	"		start -= 1.;\n"
-	"	}\n"
-	"	float lin = start + y / 3.;\n"
-	"	vec2 mixedTransform = interpolate(mat, lin);\n"
-	"	vec2 mixedOffset = interpolate(offset, lin);\n"
+	"	float fy = incoord.y - 0.5;\n"
+	"	int y0 = clamp(int(floor(fy)), range.x, range.y);\n"
+	"	int y1 = min(y0 + 1, range.y);\n"
+	"	float t = clamp(fy - float(y0), 0.0, 1.0);\n"
+	"	vec2 mixedTransform = mix(vec2(transform[y0].xy), vec2(transform[y1].xy), t);\n"
+	"	vec2 mixedOffset = mix(vec2(transform[y0].zw), vec2(transform[y1].zw), t);\n"
 	"	return ivec2(mixedTransform * incoord.x + mixedOffset);\n"
 	"}\n";
 
@@ -1894,7 +1868,7 @@ void GBAVideoGLRendererDrawSprite(struct GBAVideoGLRenderer* renderer, struct GB
 	}
 
 	int screenW = _glTotalWidth(renderer);
-	if (x + totalWidth <= 0 || x >= screenW) {
+	if (x + totalWidth < 0 || x > screenW) {
 		// These sprites aren't displayed but affect cycle counting
 		return;
 	}
@@ -1915,7 +1889,7 @@ void GBAVideoGLRendererDrawSprite(struct GBAVideoGLRenderer* renderer, struct GB
 	const GLuint* uniforms = shader->uniforms;
 	glBindFramebuffer(GL_FRAMEBUFFER, renderer->fbo[GBA_GL_FBO_OBJ]);
 	glViewport(x * renderer->scale + subPxX, spriteY * renderer->scale + subPxY, totalWidth * renderer->scale, totalHeight * renderer->scale);
-	glScissor(x * renderer->scale + subPxX, renderer->firstY * renderer->scale + subPxY, totalWidth * renderer->scale, (y - renderer->firstY + 1) * renderer->scale);
+	glScissor(x * renderer->scale + subPxX, renderer->firstY * renderer->scale, totalWidth * renderer->scale, (y - renderer->firstY + 1) * renderer->scale);
 	glUseProgram(shader->program);
 	glBindVertexArray(shader->vao);
 	glActiveTexture(GL_TEXTURE0);
