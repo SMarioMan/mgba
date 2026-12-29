@@ -79,6 +79,46 @@ static void profileInstruction(struct ARMCore* cpu, void* context) {
     profile->pending = true;
 }
 
+#define COV_ROM_BYTES   (8 * 1024 * 1024 / 16)
+#define COV_IWRAM_BYTES (32 * 1024 / 16)
+#define COV_EWRAM_BYTES (256 * 1024 / 16)
+#define COV_TOTAL_BYTES (COV_ROM_BYTES + COV_IWRAM_BYTES + COV_EWRAM_BYTES)
+
+static uint8_t* sCovBitmap = NULL;
+
+static void recordCoverageInstruction(struct ARMCore* cpu, void* context) {
+    (void) context;
+    uint32_t pc = cpu->gprs[ARM_PC] - (cpu->executionMode == MODE_THUMB ? 2 : 4);
+    if ((pc & 0xFF800000u) == 0x08000000u) {
+        uint32_t idx = (pc & 0x007FFFFEu) >> 1;
+        sCovBitmap[idx >> 3] |= (uint8_t)(1u << (idx & 7u));
+    } else if ((pc & 0xFFFF8000u) == 0x03000000u) {
+        uint32_t idx = (pc & 0x00007FFEu) >> 1;
+        sCovBitmap[COV_ROM_BYTES + (idx >> 3)] |= (uint8_t)(1u << (idx & 7u));
+    } else if ((pc & 0xFFFC0000u) == 0x02000000u) {
+        uint32_t idx = (pc & 0x0003FFFEu) >> 1;
+        sCovBitmap[COV_ROM_BYTES + COV_IWRAM_BYTES + (idx >> 3)] |= (uint8_t)(1u << (idx & 7u));
+    }
+}
+
+static void mergeCoverageFile(const char* path) {
+    if (!path || !sCovBitmap) return;
+    FILE* f = fopen(path, "r+b");
+    if (!f) f = fopen(path, "w+b");
+    if (!f) return;
+    uint8_t* existing = calloc(1, COV_TOTAL_BYTES);
+    if (existing) {
+        size_t n = fread(existing, 1, COV_TOTAL_BYTES, f);
+        (void) n;
+        for (size_t i = 0; i < COV_TOTAL_BYTES; ++i)
+            existing[i] |= sCovBitmap[i];
+        rewind(f);
+        fwrite(existing, 1, COV_TOTAL_BYTES, f);
+        free(existing);
+    }
+    fclose(f);
+}
+
 static bool writeScreen(const char* path, const mColor* pixels, unsigned width, unsigned height) {
     FILE* f = fopen(path, "wb");
     if (!f) { perror(path); return false; }
@@ -642,6 +682,8 @@ int main(int argc, char** argv) {
 	const char* playerSaves[GBA_RING_MAX_PLAYERS] = { NULL };
 	unsigned cartlessFrom = UINT_MAX;
 	unsigned switchTopologyFrame = UINT_MAX;
+	const char* covPath = getenv("MKSC_COVERAGE_FILE");
+	if (covPath && covPath[0]) sCovBitmap = calloc(1, COV_TOTAL_BYTES);
 	bool topologySwitched = false;
 	uint32_t faultSeed = 0x6D2B79F5u, slipProbPpm = 0, crcFlipProbPpm = 0, ffProbPpm = 0, dropProbPpm = 0;
 	int faultSlot = -1;
@@ -1100,12 +1142,15 @@ int main(int argc, char** argv) {
 		        /* The pre-input marker lasts only a few instructions. Keep
 		         * coarse scheduling for the run and step precisely at its end. */
 		        if (profiling) profileInstruction(p[selected].core->cpu, &instructionProfile);
+		        if (sCovBitmap) recordCoverageInstruction(p[selected].core->cpu, NULL);
 		        p[selected].core->step(p[selected].core);
 		    } else if (profiling) {
 		        /* Observe instructions inside the normal scheduling quantum.
 		         * Yielding one console after every instruction changes relative
 		         * serial IRQ delivery and perturbs the workload being measured. */
 		        ARMRunLoopWithHook(p[selected].core->cpu, profileInstruction, &instructionProfile);
+		    } else if (sCovBitmap) {
+		        ARMRunLoopWithHook(p[selected].core->cpu, recordCoverageInstruction, NULL);
 		    } else {
 		        p[selected].core->runLoop(p[selected].core);
 		    }
@@ -1345,6 +1390,9 @@ done:
     }
     free(playback.recordedInputs);
 	free(inputs);
+	mergeCoverageFile(covPath);
+	free(sCovBitmap);
+	sCovBitmap = NULL;
 	mLogSetDefaultLogger(NULL);
 	return result;
 }

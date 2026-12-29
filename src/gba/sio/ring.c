@@ -321,6 +321,7 @@ static void _ring_uartFinish(struct mTiming* timing, void* context, uint32_t lat
 	++ring->transfers;
 	if (ring->count < 2) return;
 	struct GBASIORingDriver* next = ring->players[(p->slot + 1) % ring->count];
+	if (ring->openInputs & (1U << next->slot)) return;
 	if (next->d.p && next->d.p->mode == GBA_SIO_UART &&
 		(next->d.p->siocnt & 0x0800u) && /* RX enabled */
 		((next->d.p->siocnt & 3u) == (senderCnt & 3u))) {
