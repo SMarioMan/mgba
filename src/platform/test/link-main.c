@@ -706,6 +706,8 @@ int main(int argc, char** argv) {
 	unsigned slipBits = 1, ffBurstLen = 1, slipSticky = 0, ringPhaseSkew = 0;
 	unsigned glScale = 1;
 	unsigned aspectWidth = 0;
+	struct Poke { unsigned frame; uint32_t addr, value; bool applied; } pokes[32] = {{0}};
+	unsigned nPokes = 0;
     bool threadedVideo = false;
 	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
 	for (int i = 1; i < argc; ++i) {
@@ -803,6 +805,11 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--ring-drop-prob") && number(value, &n) && n <= 1000000) dropProbPpm = n;
 		else if (!strcmp(option, "--ring-slip-sticky") && number(value, &n) && n <= 1) slipSticky = n;
 		else if (!strcmp(option, "--ring-phase-skew") && number(value, &n) && n <= 280896) ringPhaseSkew = n;
+		else if (!strcmp(option, "--poke") && nPokes < 32) {
+			unsigned pf = 0; uint32_t pa = 0, pv = 0;
+			if (sscanf(value, "%u:%x:%x", &pf, &pa, &pv) != 3) { fprintf(stderr, "Invalid --poke: %s\n", value); return 2; }
+			pokes[nPokes++] = (struct Poke) { .frame = pf, .addr = pa, .value = pv, .applied = false };
+		}
 		else { fprintf(stderr, "Invalid option: %s %s\n", option, value); return 2; }
 	}
 	if ((capturePrefix && !captureScene) || (!capturePrefix && captureScene) || !rom || (!hle && !bios) || (hle && bios) || players < 1U || players > (ringMode ? GBA_RING_MAX_PLAYERS : 4U) || !frames || expectHost >= players || tracePlayer >= players || (traceStopFrame != UINT_MAX && !tracePath) || (traceFromFrame && (!tracePath || !traceAddress || traceFromFrame > frames || traceFromFrame > traceStopFrame)) || (dumpAddress > UINT32_MAX - dumpWords * 4) || (untilWatch && (!watch || !untilScene)) || (untilScene && !barrierState) || (settleFrames && !untilScene) || (barrierState && !ringMode) || (missedFromFrame != UINT_MAX && (!ringMode || missedFromFrame > frames)) || (expectPoc && !ringMode) || (breakFrame != UINT_MAX && (!ringMode || restoreFrame <= breakFrame))) {
@@ -1090,6 +1097,13 @@ int main(int argc, char** argv) {
 		if (minFrame != lastMinFrame) {
 			lastMinFrame = minFrame;
 			stagnantSteps = 0;
+			for (unsigned k = 0; k < nPokes; ++k) {
+				if (!pokes[k].applied && minFrame >= pokes[k].frame) {
+					pokes[k].applied = true;
+					for (unsigned i = 0; i < players; ++i)
+						p[i].core->busWrite32(p[i].core, pokes[k].addr, pokes[k].value);
+				}
+			}
 		} else if (++stagnantSteps > (ringMode ? 4000000U : 1000000U)) {
 			fprintf(stderr, "No video-frame progress; nodes:");
 			for (unsigned i = 0; i < players; ++i) {
