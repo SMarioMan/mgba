@@ -688,6 +688,7 @@ int main(int argc, char** argv) {
 	uint32_t faultSeed = 0x6D2B79F5u, slipProbPpm = 0, crcFlipProbPpm = 0, ffProbPpm = 0, dropProbPpm = 0;
 	int faultSlot = -1;
 	unsigned slipBits = 1, ffBurstLen = 1, slipSticky = 0, ringPhaseSkew = 0;
+	unsigned glScale = 1;
 	unsigned aspectWidth = 0;
     bool threadedVideo = false;
 	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
@@ -757,6 +758,7 @@ int main(int argc, char** argv) {
 		else if (!strcmp(option, "--expect-host") && number(value, &n) && n < GBA_RING_MAX_PLAYERS) expectHost = n;
 		else if (!strcmp(option, "--break-frame") && number(value, &n) && n < UINT_MAX) breakFrame = n;
 		else if (!strcmp(option, "--restore-frame") && number(value, &n) && n < UINT_MAX) restoreFrame = n;
+		else if (!strcmp(option, "--gl-scale") && number(value, &n) && n >= 1 && n <= 8) glScale = n;
 		else if (!strcmp(option, "--save-type")) saveType = value;
 		else if (!strcmp(option, "--save-file")) saveFile = value;
 		else if (!strcmp(option, "--rom-p2")) playerRoms[1] = value;
@@ -950,6 +952,9 @@ int main(int argc, char** argv) {
 			GBASIOSetDriver(&gba->sio, &p[i].stock.d);
 		}
 		core->reset(core);
+		if (glScale > 1) {
+			gba->video.renderScale = glScale;
+		}
 		if ((hle && gba->biosVf) || (!hle && !gba->biosVf)) { fprintf(stderr, "Requested BIOS mode was not applied\n"); goto done; }
 		if (ringMode) {
 			p[i].quantum = (struct mTimingEvent) { .context = &p[i], .callback = yieldRingCore, .name = "Ring runner scheduling quantum", .priority = 0xFF };
