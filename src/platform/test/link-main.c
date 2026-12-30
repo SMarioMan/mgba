@@ -15,12 +15,28 @@
 #include <errno.h>
 #include <math.h>
 
+#include <mgba/core/interface.h>
+
+struct LinkRumbleRecorder {
+	struct mRumble d;
+	uint32_t onCount;
+	uint32_t offCount;
+};
+
+static void recordRumbleCallback(struct mRumble* rumble, bool on, uint32_t sinceLast) {
+	(void) sinceLast;
+	struct LinkRumbleRecorder* rec = (struct LinkRumbleRecorder*) rumble;
+	if (on) ++rec->onCount;
+	else ++rec->offCount;
+}
+
 struct Player {
 	struct mLockstepUser user;
 	struct mCore* core;
 	struct GBASIOLockstepDriver stock;
 	struct GBASIORingDriver ring;
 	struct mTimingEvent quantum;
+	struct LinkRumbleRecorder rumble;
 	mColor pixels[GBA_VIDEO_MAX_HORIZONTAL_PIXELS * GBA_VIDEO_VERTICAL_PIXELS];
 	mColor completedPixels[GBA_VIDEO_MAX_HORIZONTAL_PIXELS * GBA_VIDEO_VERTICAL_PIXELS];
 	unsigned videoWidth, videoHeight;
@@ -895,6 +911,8 @@ int main(int argc, char** argv) {
 			mCoreConfigSetOverrideIntValue(&core->config, "gba.aspectWidth", aspectWidth);
 		}
 		mCoreLoadConfig(core);
+		p[i].rumble.d.setRumble = recordRumbleCallback;
+		core->setPeripheral(core, mPERIPH_RUMBLE, &p[i].rumble.d);
 		core->opts.useBios = !hle;
 		core->opts.skipBios = hle;
 		core->currentVideoSize(core, &p[i].videoWidth, &p[i].videoHeight);
@@ -943,7 +961,7 @@ int main(int argc, char** argv) {
 		if (ringMode) {
 			if (!GBASIORingAttach(&ring, &p[i].ring)) goto done;
 			GBASIOSetDriver(&gba->sio, &p[i].ring.d);
-		} else {
+		} else if (players > 1) {
 			p[i].user.sleep = sleepPlayer;
 			p[i].user.wake = wakePlayer;
 			p[i].user.requestedId = playerId;
@@ -1214,6 +1232,8 @@ int main(int argc, char** argv) {
 		}
         {
             struct GBA* gba = core->board;
+            printf(",\"rumble\":{\"on\":%u,\"off\":%u,\"hwDevices\":%u}",
+                   p[i].rumble.onCount, p[i].rumble.offCount, gba->memory.hw.devices);
             printf(",\"displayRegisters\":[");
             for (unsigned j = 0; j < 48; ++j) printf("%s%u", j ? "," : "", gba->memory.io[j]);
             printf("]");
