@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* Deterministic BIOS-backed link runner. No ROM or BIOS is bundled. */
 #include <mgba/core/core.h>
+#include <mgba/core/serialize.h>
 #include <mgba/gba/core.h>
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/sio/lockstep.h>
@@ -694,6 +695,8 @@ int main(int argc, char** argv) {
 	const char* aspectMode = NULL;
 	const char* saveType = NULL;
 	const char* saveFile = NULL;
+	const char* saveStatePrefix = NULL;
+	const char* loadStatePrefix = NULL;
 	const char* playerRoms[GBA_RING_MAX_PLAYERS] = { NULL };
 	const char* playerSaves[GBA_RING_MAX_PLAYERS] = { NULL };
 	unsigned cartlessFrom = UINT_MAX;
@@ -713,6 +716,8 @@ int main(int argc, char** argv) {
 	for (int i = 1; i < argc; ++i) {
 		if (!strcmp(argv[i], "--threaded-video")) { threadedVideo = true; continue; }
 		if (!strcmp(argv[i], "--no-video")) { noVideo = true; continue; }
+		if (!strcmp(argv[i], "--save-state-prefix") && i + 1 < argc) { saveStatePrefix = argv[++i]; continue; }
+		if (!strcmp(argv[i], "--load-state-prefix") && i + 1 < argc) { loadStatePrefix = argv[++i]; continue; }
 		if (!strcmp(argv[i], "--hle")) { hle = true; continue; }
 		if (!strcmp(argv[i], "--no-gbp")) { noGbp = true; continue; }
 		if (!strcmp(argv[i], "--barrier-before-input")) { barrierBeforeInput = true; continue; }
@@ -983,6 +988,16 @@ int main(int argc, char** argv) {
 			GBAVideoDummyRendererCreate(&dummyRenderers[i]);
 			GBAVideoAssociateRenderer(&gba->video, &dummyRenderers[i]);
 		}
+		if (loadStatePrefix) {
+			char spath[PATH_MAX];
+			snprintf(spath, sizeof(spath), "%s-%u.ss", loadStatePrefix, i);
+			struct VFile* svf = VFileOpen(spath, O_RDONLY);
+			if (!svf || !mCoreLoadStateNamed(core, svf, SAVESTATE_ALL)) {
+				if (svf) svf->close(svf);
+				fprintf(stderr, "Failed to load savestate %s\n", spath); goto done;
+			}
+			svf->close(svf);
+		}
 		if (glScale > 1) {
 			gba->video.renderScale = glScale;
 		}
@@ -1252,6 +1267,15 @@ int main(int argc, char** argv) {
 		}
         {
             struct GBA* gba = core->board;
+            if (saveStatePrefix) {
+                char spath[PATH_MAX];
+                snprintf(spath, sizeof(spath), "%s-%u.ss", saveStatePrefix, i);
+                struct VFile* svf = VFileOpen(spath, O_CREAT | O_TRUNC | O_RDWR);
+                if (svf) {
+                    mCoreSaveStateNamed(core, svf, SAVESTATE_ALL);
+                    svf->close(svf);
+                }
+            }
             printf(",\"rumble\":{\"on\":%u,\"off\":%u,\"hwDevices\":%u}",
                    p[i].rumble.onCount, p[i].rumble.offCount, gba->memory.hw.devices);
             printf(",\"hwAudit\":{\"nestedIrq\":%u,\"ieWriteWhileIme\":%u,\"irqDuringRomDma\":%u,\"uartRxOverrun\":%u,\"swiInIrq\":%u,\"lastIeWritePc\":%u,\"lastNestedIrqPc\":%u,\"spIrqMin\":%u,\"spUsrMin\":%u}",
