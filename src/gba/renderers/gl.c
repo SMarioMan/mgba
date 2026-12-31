@@ -1520,6 +1520,13 @@ void GBAVideoGLRendererDrawScanline(struct GBAVideoRenderer* renderer, int y) {
 		}
 
 		int spriteCyclesRemaining = GBARegisterDISPCNTIsHblankIntervalFree(glRenderer->dispcnt) ? OBJ_HBLANK_FREE_LENGTH : OBJ_LENGTH;
+		int screenW = _glTotalWidth(glRenderer);
+		if (screenW > GBA_VIDEO_HORIZONTAL_PIXELS) {
+			spriteCyclesRemaining = (spriteCyclesRemaining * screenW) / GBA_VIDEO_HORIZONTAL_PIXELS;
+		}
+		if (glRenderer->scale > 1) {
+			spriteCyclesRemaining = 16384;
+		}
 		for (i = 0; i < GBA_VIDEO_VERTICAL_PIXELS; ++i) {
 			glRenderer->spriteCycles[i] = spriteCyclesRemaining;
 		}
