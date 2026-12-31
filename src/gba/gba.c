@@ -247,6 +247,9 @@ void GBAReset(struct ARMCore* cpu) {
 	gba->earlyExit = false;
 	gba->dmaPC = 0;
 	gba->biosStall = 0;
+	memset(&gba->hwAudit, 0, sizeof(gba->hwAudit));
+	gba->hwAudit.spIrqMin = GBA_SP_BASE_IRQ;
+	gba->hwAudit.spUsrMin = GBA_SP_BASE_SYSTEM;
 	gba->keysLast = 0x400;
 	if (gba->yankedRomSize) {
 		gba->memory.romSize = gba->yankedRomSize;
@@ -1042,6 +1045,27 @@ static void _triggerIRQ(struct mTiming* timing, void* user, uint32_t cyclesLate)
 	}
 
 	if (gba->memory.io[GBA_REG(IME)] && !gba->cpu->cpsr.i) {
+		uint32_t spIrq = (gba->cpu->privilegeMode == MODE_IRQ)
+			? (uint32_t) gba->cpu->gprs[ARM_SP]
+			: (uint32_t) gba->cpu->bankedRegisters[BANK_IRQ][0];
+		uint32_t spUsr = (gba->cpu->privilegeMode == MODE_USER || gba->cpu->privilegeMode == MODE_SYSTEM)
+			? (uint32_t) gba->cpu->gprs[ARM_SP]
+			: (uint32_t) gba->cpu->bankedRegisters[BANK_NONE][0];
+		if (gba->cpu->privilegeMode == MODE_IRQ || (spIrq >= 0x03000000u && spIrq < GBA_SP_BASE_IRQ)) {
+			gba->hwAudit.nestedIrqCount++;
+			gba->hwAudit.lastNestedIrqPc = (uint32_t) gba->cpu->gprs[ARM_PC];
+		}
+		if (gba->memory.activeDMA >= 0 &&
+		    (gba->memory.dma[gba->memory.activeDMA].nextSource & 0x0E000000u) == 0x08000000u &&
+		    (gba->memory.io[GBA_REG(WAITCNT)] & 0x4000u)) {
+			gba->hwAudit.irqDuringRomDmaCount++;
+		}
+		if (spIrq >= 0x03000000u && spIrq < gba->hwAudit.spIrqMin) {
+			gba->hwAudit.spIrqMin = spIrq;
+		}
+		if (spUsr >= 0x03000000u && spUsr <= GBA_SP_BASE_SYSTEM && spUsr < gba->hwAudit.spUsrMin) {
+			gba->hwAudit.spUsrMin = spUsr;
+		}
 		ARMRaiseIRQ(gba->cpu);
 	}
 }

@@ -512,6 +512,10 @@ void GBAIOWrite(struct GBA* gba, uint32_t address, uint16_t value) {
 		GBAAdjustWaitstates(gba, value);
 		break;
 	case GBA_REG_IE:
+		if ((gba->memory.io[GBA_REG(IME)] & 1) && !gba->cpu->cpsr.i) {
+			gba->hwAudit.ieWriteWhileImeCount++;
+			gba->hwAudit.lastIeWritePc = (uint32_t) gba->cpu->gprs[ARM_PC];
+		}
 		gba->memory.io[GBA_REG(IE)] = value;
 		GBATestIRQ(gba, 1);
 		return;

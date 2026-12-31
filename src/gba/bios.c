@@ -419,6 +419,15 @@ void GBASwi16(struct ARMCore* cpu, int immediate) {
 		return;
 	}
 
+	if (immediate != 0xF0 && immediate != 0xFA) {
+		uint32_t spIrq = (cpu->privilegeMode == MODE_IRQ)
+			? (uint32_t) cpu->gprs[ARM_SP]
+			: (uint32_t) cpu->bankedRegisters[BANK_IRQ][0];
+		if (cpu->privilegeMode == MODE_IRQ || (spIrq >= 0x03000000u && spIrq < GBA_SP_BASE_IRQ)) {
+			gba->hwAudit.swiInIrqCount++;
+		}
+	}
+
 	if (gba->memory.fullBios) {
 		ARMRaiseSWI(cpu);
 		return;

@@ -125,6 +125,18 @@ struct GBA {
 	bool debug;
 	char debugString[0x100];
 	GBADebugFlags debugFlags;
+
+	struct GBAHardwareAudit {
+		uint32_t nestedIrqCount;
+		uint32_t ieWriteWhileImeCount;
+		uint32_t irqDuringRomDmaCount;
+		uint32_t uartRxOverrunCount;
+		uint32_t swiInIrqCount;
+		uint32_t lastIeWritePc;
+		uint32_t lastNestedIrqPc;
+		uint32_t spIrqMin;
+		uint32_t spUsrMin;
+	} hwAudit;
 };
 
 struct GBACartridge {

@@ -343,6 +343,7 @@ static void _ring_uartFinish(struct mTiming* timing, void* context, uint32_t lat
 			next->uartRxCount++;
 		} else {
 			next->d.p->siocnt |= 0x0040u; /* Overrun error flag */
+			next->d.p->p->hwAudit.uartRxOverrunCount++;
 		}
 		next->d.p->siocnt &= ~0x0020u; /* RX not empty */
 		/* Real GBA hardware: FIFO=1 fires RX IRQ only when FIFO hits 4 bytes;
