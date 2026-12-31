@@ -709,9 +709,10 @@ int main(int argc, char** argv) {
 	struct Poke { unsigned frame; uint32_t addr, value; bool applied; } pokes[32] = {{0}};
 	unsigned nPokes = 0;
     bool threadedVideo = false;
-	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false;
+	bool ringMode = false, expectPoc = false, autofire = false, hle = false, barrierBeforeInput = false, noGbp = false, noVideo = false;
 	for (int i = 1; i < argc; ++i) {
 		if (!strcmp(argv[i], "--threaded-video")) { threadedVideo = true; continue; }
+		if (!strcmp(argv[i], "--no-video")) { noVideo = true; continue; }
 		if (!strcmp(argv[i], "--hle")) { hle = true; continue; }
 		if (!strcmp(argv[i], "--no-gbp")) { noGbp = true; continue; }
 		if (!strcmp(argv[i], "--barrier-before-input")) { barrierBeforeInput = true; continue; }
@@ -977,6 +978,11 @@ int main(int argc, char** argv) {
 			GBASIOSetDriver(&gba->sio, &p[i].stock.d);
 		}
 		core->reset(core);
+		if (noVideo) {
+			static struct GBAVideoRenderer dummyRenderers[GBA_RING_MAX_PLAYERS];
+			GBAVideoDummyRendererCreate(&dummyRenderers[i]);
+			GBAVideoAssociateRenderer(&gba->video, &dummyRenderers[i]);
+		}
 		if (glScale > 1) {
 			gba->video.renderScale = glScale;
 		}
