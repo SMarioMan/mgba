@@ -997,6 +997,14 @@ int main(int argc, char** argv) {
 				fprintf(stderr, "Failed to load savestate %s\n", spath); goto done;
 			}
 			svf->close(svf);
+			if (ringMode) {
+				GBASIOSetDriver(&gba->sio, &p[i].ring.d);
+				gba->sio.mode = GBA_SIO_UART;
+				gba->sio.siocnt = gba->memory.io[0x128 >> 1];
+			}
+			if (i == 0) {
+				frames += core->frameCounter(core);
+			}
 		}
 		if (glScale > 1) {
 			gba->video.renderScale = glScale;
