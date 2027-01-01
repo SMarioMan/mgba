@@ -1286,11 +1286,12 @@ int main(int argc, char** argv) {
             }
             printf(",\"rumble\":{\"on\":%u,\"off\":%u,\"hwDevices\":%u}",
                    p[i].rumble.onCount, p[i].rumble.offCount, gba->memory.hw.devices);
-            printf(",\"hwAudit\":{\"nestedIrq\":%u,\"ieWriteWhileIme\":%u,\"irqDuringRomDma\":%u,\"uartRxOverrun\":%u,\"swiInIrq\":%u,\"lastIeWritePc\":%u,\"lastNestedIrqPc\":%u,\"spIrqMin\":%u,\"spUsrMin\":%u}",
+            printf(",\"hwAudit\":{\"nestedIrq\":%u,\"ieWriteWhileIme\":%u,\"irqDuringRomDma\":%u,\"uartRxOverrun\":%u,\"swiInIrq\":%u,\"lastIeWritePc\":%u,\"lastNestedIrqPc\":%u,\"lastUartOverrunPc\":%u,\"spIrqMin\":%u,\"spUsrMin\":%u}",
                    gba->hwAudit.nestedIrqCount, gba->hwAudit.ieWriteWhileImeCount,
                    gba->hwAudit.irqDuringRomDmaCount, gba->hwAudit.uartRxOverrunCount,
                    gba->hwAudit.swiInIrqCount, gba->hwAudit.lastIeWritePc,
-                   gba->hwAudit.lastNestedIrqPc, gba->hwAudit.spIrqMin, gba->hwAudit.spUsrMin);
+                   gba->hwAudit.lastNestedIrqPc, gba->hwAudit.lastUartOverrunPc,
+                   gba->hwAudit.spIrqMin, gba->hwAudit.spUsrMin);
             printf(",\"displayRegisters\":[");
             for (unsigned j = 0; j < 48; ++j) printf("%s%u", j ? "," : "", gba->memory.io[j]);
             printf("]");

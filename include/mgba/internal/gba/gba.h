@@ -134,6 +134,7 @@ struct GBA {
 		uint32_t swiInIrqCount;
 		uint32_t lastIeWritePc;
 		uint32_t lastNestedIrqPc;
+		uint32_t lastUartOverrunPc;
 		uint32_t spIrqMin;
 		uint32_t spUsrMin;
 	} hwAudit;
