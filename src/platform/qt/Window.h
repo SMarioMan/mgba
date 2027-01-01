@@ -96,6 +96,7 @@ public slots:
 	void toggleFullScreen();
 	void loadConfig();
 	void reloadConfig();
+	void syncAspectRatio(bool forceReload = false);
 	void saveConfig();
 
 	void loadCamImage();

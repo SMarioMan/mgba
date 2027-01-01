@@ -358,6 +358,27 @@ void Window::reloadConfig() {
 	GBAApp::app()->setScreensaverSuspendable(opts->suspendScreensaver);
 }
 
+void Window::syncAspectRatio(bool forceReload) {
+	if (!m_config) {
+		return;
+	}
+	bool changed = false;
+	if (m_config->getOption("gba.aspectMode").compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0 &&
+		centralWidget() && centralWidget()->height() > 0) {
+		QSize newSize = centralWidget()->size();
+		int targetWidth = qBound(int(GBA_VIDEO_HORIZONTAL_PIXELS),
+			int(std::lround(double(GBA_VIDEO_VERTICAL_PIXELS) * double(newSize.width()) / double(newSize.height()))),
+			int(GBA_VIDEO_MAX_HORIZONTAL_PIXELS)) & ~1;
+		if (targetWidth != m_config->getOption("gba.aspectWidth").toInt()) {
+			m_config->setOption("gba.aspectWidth", targetWidth);
+			changed = true;
+		}
+	}
+	if (m_controller && (changed || forceReload)) {
+		reloadConfig();
+	}
+}
+
 void Window::saveConfig() {
 	m_inputController.saveConfiguration();
 	m_config->write();
@@ -752,6 +773,7 @@ void Window::recalculateFrameSize(const QSize& size) {
 void Window::resizeEvent(QResizeEvent*) {
 	m_config->setOption("fullscreen", isFullScreen());
 	if (m_config->getOption("lockFrameSize").toInt()) {
+		syncAspectRatio(false);
 		return;
 	}
 	QSize newSize = centralWidget()->size();
@@ -759,15 +781,7 @@ void Window::resizeEvent(QResizeEvent*) {
 		m_config->setOption("height", newSize.height());
 		m_config->setOption("width", newSize.width());
 	}
-	if (m_controller && m_config->getOption("gba.aspectMode").compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0 && newSize.height() > 0) {
-		int targetWidth = qBound(int(GBA_VIDEO_HORIZONTAL_PIXELS),
-			int(std::lround(double(GBA_VIDEO_VERTICAL_PIXELS) * double(newSize.width()) / double(newSize.height()))),
-			int(GBA_VIDEO_MAX_HORIZONTAL_PIXELS)) & ~1;
-		if (targetWidth != m_config->getOption("gba.aspectWidth").toInt()) {
-			m_config->setOption("gba.aspectWidth", targetWidth);
-			reloadConfig();
-		}
-	}
+	syncAspectRatio(false);
 	recalculateFrameSize(newSize);
 }
 
@@ -814,6 +828,7 @@ void Window::showEvent(QShowEvent* event) {
 		m_fullscreenOnStart = false;
 	}
 	reloadDisplayDriver();
+	syncAspectRatio(true);
 	setFocus();
 }
 
@@ -951,6 +966,7 @@ void Window::gameStarted() {
 	m_config->updateOption("interframeBlending");
 	m_config->updateOption("resampleVideo");
 	attachWidget(m_display.get());
+	syncAspectRatio(true);
 	setFocus();
 
 #ifndef Q_OS_MAC
@@ -1723,15 +1739,8 @@ void Window::setupMenu(QMenuBar* menubar) {
 	aspectMode->addValue(tr("Stock (3:2)"), QStringLiteral("stock"), &m_actions, "aspectMode");
 	aspectMode->addValue(tr("Widescreen (16:9)"), QStringLiteral("widescreen"), &m_actions, "aspectMode");
 	aspectMode->addValue(tr("Auto (Fill Window)"), QStringLiteral("auto"), &m_actions, "aspectMode");
-	aspectMode->connect([this](const QVariant& value) {
-		if (value.toString().compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0 && centralWidget() && centralWidget()->height() > 0) {
-			QSize newSize = centralWidget()->size();
-			int targetWidth = qBound(int(GBA_VIDEO_HORIZONTAL_PIXELS),
-				int(std::lround(double(GBA_VIDEO_VERTICAL_PIXELS) * double(newSize.width()) / double(newSize.height()))),
-				int(GBA_VIDEO_MAX_HORIZONTAL_PIXELS)) & ~1;
-			m_config->setOption("gba.aspectWidth", targetWidth);
-		}
-		reloadConfig();
+	aspectMode->connect([this](const QVariant&) {
+		syncAspectRatio(true);
 	}, this);
 	m_config->updateOption("gba.aspectMode");
 

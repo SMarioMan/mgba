@@ -272,7 +272,7 @@ static const char* const _interpolate =
 	"	if (range.y > range.x) {\n"
 	"		y0 = clamp(int(floor(fy)), range.x, range.y - 1);\n"
 	"		y1 = y0 + 1;\n"
-	"		t = clamp(fy - float(y0), -0.5, 1.5);\n"
+	"		t = clamp(fy - float(y0), 0.0, 1.0);\n"
 	"	}\n"
 	"	vec2 mixedTransform = mix(vec2(transform[y0].xy), vec2(transform[y1].xy), t);\n"
 	"	vec2 mixedOffset = mix(vec2(transform[y0].zw), vec2(transform[y1].zw), t);\n"
@@ -1392,14 +1392,6 @@ void GBAVideoGLRendererDrawScanline(struct GBAVideoRenderer* renderer, int y) {
 		glRenderer->paletteDirty = true;
 	}
 
-	if (GBARegisterDISPCNTGetMode(glRenderer->dispcnt) != 0) {
-		if (glRenderer->firstAffine < 0) {
-			glRenderer->firstAffine = y;
-		}
-	} else {
-		glRenderer->firstAffine = -1;
-	}
-
 	if (_needsVramUpload(glRenderer, y) || glRenderer->oamDirty || glRenderer->regsDirty) {
 		if (glRenderer->firstY >= 0) {
 			_drawScanlines(glRenderer, y - 1);
@@ -1420,6 +1412,14 @@ void GBAVideoGLRendererDrawScanline(struct GBAVideoRenderer* renderer, int y) {
 		_cleanRegister(glRenderer, i << 1, glRenderer->shadowRegs[i]);
 	}
 	glRenderer->regsDirty = 0;
+
+	if (GBARegisterDISPCNTGetMode(glRenderer->dispcnt) != 0) {
+		if (glRenderer->firstAffine < 0) {
+			glRenderer->firstAffine = y;
+		}
+	} else {
+		glRenderer->firstAffine = -1;
+	}
 
 	if (y == 0) {
 		bool prevWs = glRenderer->wsActive;
@@ -2040,9 +2040,13 @@ void _prepareTransform(struct GBAVideoGLRenderer* renderer, struct GBAVideoGLBac
 	if (firstY < background->enabledAtY) {
 		firstY = background->enabledAtY;
 	}
+	int firstAffine = renderer->firstAffine;
+	if (firstAffine < firstY) {
+		firstAffine = firstY;
+	}
 	glScissor(0, firstY * renderer->scale, totalW * renderer->scale, renderer->scale * (y - firstY + 1));
 	glUniform2i(uniforms[GBA_GL_VS_LOC], y - firstY + 1, firstY);
-	glUniform2i(uniforms[GBA_GL_BG_RANGE], renderer->firstAffine, y);
+	glUniform2i(uniforms[GBA_GL_BG_RANGE], firstAffine, y);
 	glUniform1i(uniforms[GBA_GL_BG_WS], renderer->extraLeft);
 
 	glUniform4iv(uniforms[GBA_GL_BG_TRANSFORM], GBA_VIDEO_VERTICAL_PIXELS, background->scanlineAffine);
