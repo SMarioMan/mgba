@@ -13,7 +13,7 @@ static void _updateInputs(struct GBASIORing* ring) {
 		struct GBASIORingDriver* p = ring->players[i];
 		struct GBASIORingDriver* prev = ring->players[(i + ring->count - 1) % ring->count];
 		if (p->d.p && (p->d.p->mode == GBA_SIO_NORMAL_8 || p->d.p->mode == GBA_SIO_NORMAL_32)) {
-			p->d.p->siocnt = GBASIONormalSetSi(p->d.p->siocnt, prev->idleSo || (ring->openInputs & (1U << i)));
+			p->d.p->siocnt = GBASIONormalSetSi(p->d.p->siocnt, prev->idleSo || (ring->openInputs & (1ULL << i)));
 		}
 	}
 }
@@ -129,7 +129,7 @@ static uint16_t _ring_write(struct GBASIODriver* d, uint16_t value) {
 	}
 	_updateInputs(ring);
 	struct GBASIORingDriver* prev = ring->players[(p->slot + ring->count - 1) % ring->count];
-	value = GBASIONormalSetSi(value & 0x7F8F, prev->idleSo || (ring->openInputs & (1U << p->slot)));
+	value = GBASIONormalSetSi(value & 0x7F8F, prev->idleSo || (ring->openInputs & (1ULL << p->slot)));
 	if (!armed || wasArmed || !GBASIONormalIsSc(value)) {
 		return value;
 	}
@@ -174,7 +174,7 @@ static uint16_t _ring_write(struct GBASIODriver* d, uint16_t value) {
 			continue;
 		}
 		struct GBASIORingDriver* receiver = ring->players[i];
-		uint32_t incoming = (ring->openInputs & (1U << i)) ? UINT32_MAX : outgoing[(i + ring->count - 1) % ring->count];
+		uint32_t incoming = (ring->openInputs & (1ULL << i)) ? UINT32_MAX : outgoing[(i + ring->count - 1) % ring->count];
 		if (ring->slipProbPpm || ring->crcFlipProbPpm || ring->ffProbPpm || ring->dropProbPpm || ring->slipSticky) {
 			incoming = _injectFault(ring, i, incoming, d->p->mode);
 		}
@@ -232,9 +232,9 @@ static uint16_t _ring_writeRCNT(struct GBASIODriver* d, uint16_t value) {
 
 	/* Expose previous peer's current MSB on master's SI (RCNT bit 2 = 0x0004). */
 	if (ring->gpioClkActive && ring->gpioBits < 32) {
-		si = (ring->openInputs & (1U << p->slot)) ? true : ((ring->gpioShiftOut[prevSlot] >> (31 - ring->gpioBits)) & 1u) != 0;
+		si = (ring->openInputs & (1ULL << p->slot)) ? true : ((ring->gpioShiftOut[prevSlot] >> (31 - ring->gpioBits)) & 1u) != 0;
 	} else {
-		si = (ring->openInputs & (1U << p->slot)) ? true : ring->players[prevSlot]->idleSo;
+		si = (ring->openInputs & (1ULL << p->slot)) ? true : ring->players[prevSlot]->idleSo;
 	}
 	value = (uint16_t)((value & ~0x0004u) | (si ? 0x0004u : 0u));
 
@@ -245,7 +245,7 @@ static uint16_t _ring_writeRCNT(struct GBASIODriver* d, uint16_t value) {
 			if (i == p->slot) continue;
 			unsigned ps = (i + ring->count - 1) % ring->count;
 			uint32_t bit;
-			if (ring->openInputs & (1U << i)) {
+			if (ring->openInputs & (1ULL << i)) {
 				bit = 1;
 			} else if (ps == p->slot) {
 				bit = so ? 1u : 0u;
@@ -321,7 +321,7 @@ static void _ring_uartFinish(struct mTiming* timing, void* context, uint32_t lat
 	++ring->transfers;
 	if (ring->count < 2) return;
 	struct GBASIORingDriver* next = ring->players[(p->slot + 1) % ring->count];
-	if (ring->openInputs & (1U << next->slot)) return;
+	if (ring->openInputs & (1ULL << next->slot)) return;
 	if (next->d.p && next->d.p->mode == GBA_SIO_UART &&
 		(next->d.p->siocnt & 0x0800u) && /* RX enabled */
 		((next->d.p->siocnt & 3u) == (senderCnt & 3u))) {

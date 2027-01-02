@@ -1528,7 +1528,7 @@ void Window::setupMenu(QMenuBar* menubar) {
 	m_multiWindow = m_actions.addAction(tr("New multiplayer window"), "multiWindow", GBAApp::app(), &GBAApp::newWindow, "file");
 	m_actions.addAction(tr("GBA link topology..."), "gbaLinkTopology", [this]() {
 		MultiplayerController* multiplayer = GBAApp::app()->multiplayer();
-		const QStringList topologies{tr("Standard link (up to 4 players)"), tr("Ring link (up to 16 players)")};
+		const QStringList topologies{tr("Standard link (up to 4 players)"), tr("Ring link (up to 64 players)")};
 		bool accepted = false;
 		QString selected = QInputDialog::getItem(this, tr("GBA link topology"), tr("Connect multiplayer windows using:"), topologies, multiplayer->ringTopology() ? 1 : 0, false, &accepted);
 		if (!accepted) return;

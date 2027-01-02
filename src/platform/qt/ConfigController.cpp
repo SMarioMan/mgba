@@ -170,8 +170,8 @@ ConfigController::ConfigController(QObject* parent, const QString& directory)
 	mSubParserGraphicsInit(&m_subparsers[0], &m_graphicsOpts);
 
 	m_subparsers[1].usage = "Frontend options:\n"
-	      "  --ring-players N  Open 2..16 ring windows running the one supplied ROM\n"
-	      "  --instance-settings DIR  Save independent P1..P16 configurations in DIR\n"
+	      "  --ring-players N  Open 2..64 ring windows running the one supplied ROM\n"
+	      "  --instance-settings DIR  Save independent P1..P64 configurations in DIR\n"
 	      "  --hide-menu    Hide window menu bars (Alt shows them temporarily)\n"
 	      "  --ecard FILE   Scan an e-Reader card in the first loaded game\n"
 	      "                 Can be passed multiple times for multiple cards\n"

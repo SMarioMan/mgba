@@ -242,11 +242,11 @@ bool MultiplayerController::attachGame(CoreController* controller) {
 
 	Player player{controller};
 	for (int i = 0; i < maxPlayers(); ++i) {
-		if (m_claimedIds & (1 << i)) {
+		if (m_claimedIds & (1ULL << i)) {
 			continue;
 		}
 		player.preferredId = i;
-		m_claimedIds |= 1 << i;
+		m_claimedIds |= 1ULL << i;
 		break;
 	}
 	switch (controller->platform()) {
@@ -270,7 +270,7 @@ bool MultiplayerController::attachGame(CoreController* controller) {
 			player.node.ring = new GBASIORingThreadNode;
 			if (!GBASIORingThreadAttach(&m_ringCoordinator, player.node.ring, thread)) {
 				delete player.node.ring;
-				m_claimedIds &= ~(1 << player.preferredId);
+				m_claimedIds &= ~(1ULL << player.preferredId);
 				return false;
 			}
 			player.ring = true;
@@ -327,7 +327,7 @@ bool MultiplayerController::attachGame(CoreController* controller) {
 	}
 
 	QPair<QString, QString> path(controller->path(), controller->baseDirectory());
-	int claimed = m_claimedSaves[path];
+	uint64_t claimed = m_claimedSaves[path];
 
 	int saveId = 0;
 	mCoreConfigGetIntValue(&controller->thread()->core->config, "savePlayerId", &saveId);
@@ -335,7 +335,7 @@ bool MultiplayerController::attachGame(CoreController* controller) {
 	if (claimed) {
 		player.saveId = 0;
 		for (int i = 0; i < maxPlayers(); ++i) {
-			if (claimed & (1 << i)) {
+			if (claimed & (1ULL << i)) {
 				continue;
 			}
 			player.saveId = i + 1;
@@ -350,7 +350,7 @@ bool MultiplayerController::attachGame(CoreController* controller) {
 	} else {
 		player.saveId = 1;
 	}
-	m_claimedSaves[path] |= 1 << (player.saveId - 1);
+	m_claimedSaves[path] |= 1ULL << (player.saveId - 1);
 
 	m_pids.insert(m_nextPid, player);
 	++m_nextPid;
@@ -444,7 +444,7 @@ void MultiplayerController::detachGame(CoreController* controller) {
 	if (!p.saveId) {
 		LOG(QT, WARN) << tr("Clearing invalid save ID");
 	} else {
-		m_claimedSaves[path] &= ~(1 << (p.saveId - 1));
+		m_claimedSaves[path] &= ~(1ULL << (p.saveId - 1));
 		if (!m_claimedSaves[path]) {
 			m_claimedSaves.remove(path);
 		}
@@ -453,7 +453,7 @@ void MultiplayerController::detachGame(CoreController* controller) {
 	if (p.preferredId < 0) {
 		LOG(QT, WARN) << tr("Clearing invalid preferred ID");
 	} else {
-		m_claimedIds &= ~(1 << p.preferredId);
+		m_claimedIds &= ~(1ULL << p.preferredId);
 	}
 
 	m_pids.remove(pid);

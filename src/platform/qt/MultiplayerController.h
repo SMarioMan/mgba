@@ -103,12 +103,12 @@ private:
 
 	mPlatform m_platform = mPLATFORM_NONE;
 	int m_nextPid = 0;
-	int m_claimedIds = 0;
+	uint64_t m_claimedIds = 0;
 	QHash<int, Player> m_pids;
 	QList<int> m_players;
 	QMutex m_lock;
 	mutable std::recursive_mutex m_lifecycle;
-	QHash<QPair<QString, QString>, int> m_claimedSaves;
+	QHash<QPair<QString, QString>, uint64_t> m_claimedSaves;
 };
 
 }

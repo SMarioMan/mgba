@@ -29,6 +29,11 @@ static unsigned _nodeInterval(struct GBASIORingThreadNode* node) {
 		if (cycles > RING_TRANSFER_QUANTUM) cycles = RING_TRANSFER_QUANTUM;
 		return cycles;
 	}
+	if (sio->mode == GBA_SIO_UART && (sio->siocnt & 0x0C00u)) {
+		/* Keep consoles within 1/3 of a 115.2 kbps UART byte (~1456 cycles)
+		 * so peer RX IRQs fire before the next byte arrives. */
+		return 512;
+	}
 	return RING_IDLE_QUANTUM;
 }
 

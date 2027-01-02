@@ -99,7 +99,7 @@ static void ringTransfer(unsigned count, bool wide) {
 		else cores[i]->busWrite16(cores[i], dataRegister, 0x50 + i);
 	}
 	/* Exercise the highest supported wire bit, not just the low eight. */
-	ring.openInputs = 1U << (count - 1);
+	ring.openInputs = 1ULL << (count - 1);
 	for (unsigned i = 0; i < count; ++i)
 		if (i != owner) cores[i]->busWrite16(cores[i], 0x04000128, wide ? 0x5082 : 0x4082);
 	cores[owner]->busWrite16(cores[owner], 0x04000128, wide ? 0x5083 : 0x4083);
