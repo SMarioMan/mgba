@@ -66,11 +66,6 @@ GBAApp::GBAApp(int& argc, char* argv[], ConfigController* config)
 	if (!m_configController->getQtOption("displayDriver").isNull()) {
 		Display::setDriver(static_cast<Display::Driver>(m_configController->getQtOption("displayDriver").toInt()));
 	}
-#ifdef Q_OS_WIN
-	else if (m_configController->getArgvOption("ring-players").isValid()) {
-		Display::setDriver(Display::Driver::QT);
-	}
-#endif
 
 	reloadGameDB();
 
